@@ -3,8 +3,8 @@
 > Lees dit bestand eerst bij elke nieuwe sessie. Volledige opdracht: `NOVA_PROMPT_NIEUW.md`.
 
 ## Status
-- **Fase 0 (basis) is klaar** (2026-11-12). Volgende: **fase 1 — data-laag** (wacht op go van de gebruiker).
-- Tests: `npm test` → 39/39 groen (contract, loader, planning, Nova, aggregatie, AI-wachtrij, HTTP/auth).
+- **Fase 0, 1 (data-laag) en 2 (Trendline) zijn klaar** (2026-11-12). Volgende: fase 3 — Pulse (wacht op go).
+- Tests: `npm test` → 94/94 groen (contract, loader, planning, Nova, aggregatie, AI-wachtrij, HTTP/auth, indicatoren, structuur, Trendline).
 
 ## Afgerond
 - [x] Voorstel structuur, database-schema en faseplan (akkoord gekregen).
@@ -21,19 +21,36 @@
   - Docker: multi-stage `Dockerfile` (non-root, healthcheck), `docker-compose.yml` (app op 127.0.0.1, read-only fs; ollama zonder poorten met 6g/3 cpus + NUM_PARALLEL=1/MAX_LOADED_MODELS=1/KEEP_ALIVE=5m; litestream-sidecar), `docker/litestream.yml`
   - README: installatie, Caddy, beveiligingscontroles (Ollama-poort), audit, Litestream-herstel, "Zelf een agent maken"
 
+- [x] **Fase 2 — Trendline** (vóór fase 1 gebouwd op verzoek)
+  - `src/analysis/indicators.js`: SMA, EMA, RSI (Wilder), MACD(12,26,9), Bollinger, ATR, volume-ratio (pure functies, getest o.a. tegen het StockCharts-RSI-voorbeeld)
+  - `src/analysis/structure.js`: swing highs/lows, trend (hogere toppen/bodems, 0,3 % tolerantie), steun/weerstand-clustering, RSI/prijs-divergentie
+  - `src/analysis/technical.js`: `analyzeTimeframe` (score -100…+100, betrouwbaarheid, redenen NL, factoren) en `combineTimeframes` (1d 0,45 / 4h 0,35 / 1h 0,2 + overeenstemming als extra factor)
+  - `src/agents/trendline.js`: leest candles uit `context.candles`, laat munten zonder data weg, verouderde candles → waarschuwing + lagere betrouwbaarheid; `meta.levels` (ATR, steun, weerstand per munt) voor Sentinel
+  - Migratie `002_candles.sql` + `db/repos/candles.js` (`saveMany`, `get`, `newestTime`); Nova geeft `context.candles` mee aan elke agent
+
+- [x] **Fase 1 — data-laag**
+  - `src/sources/http.js`: gedeelde client met cache (ttl), identieke verzoeken delen één call, rate limit per bron, backoff bij 429/5xx/netwerkfout (Retry-After gerespecteerd, 429 pauzeert de hele bron), stale-on-error, hartslag `source.<naam>`
+  - `sources/binance.js` (klines, paren, 24u-ticker; tweede host `data-api.binance.vision` als reserve), `coingecko.js` (markets, global, OHLC-fallback; optionele `COINGECKO_API_KEY`), `macro.js` (Fear & Greed, EUR/USD via Frankfurter), `index.js`
+  - Migratie `003_market.sql` (`market_snapshots`, `global_metrics`) + `db/repos/market.js`; opschonen na 90 dagen
+  - `agents/radar.js`: Binance-paren controleren (ontbrekend → CoinGecko-fallback), marktdata (CoinGecko, noodoplossing Binance-ticker), BTC-dominantie/F&G/EUR-USD, candles 1h/4h/1d incrementeel bijwerken, voorlopige marktscore (max ±60, lage betrouwbaarheid), eerlijke `meta.missing`; gooit enkel een fout als álle bronnen falen
+  - `GET /api/market` + "Markt"-kaart op het Dashboard (prijzen, 24u/7d, bronnen met "laatst bijgewerkt")
+  - Echt getest tegen de publieke API's (alle 7 aanroepen OK). HYPE heeft wél een Binance-paar (`HYPEUSDT`, aangepast in `coins.yaml`); FARTCOIN en SPX staan niet op Binance-spot → CoinGecko-fallback
+  - Fallback-candles (zonder volume, ±48 1h / ±180 4h / ±30 1d) zijn te weinig voor EMA200 en deels voor Trendline (min. 60): die munten krijgen dan een waarschuwing of geen technische score
+
 ## Nog te doen
-- [ ] Fase 1 — data-laag (zie faseplan)
-- [ ] Fase 2 t/m 14 + B (back-ups)
+- [ ] Fase 3 t/m 14 + B (back-ups)
 
 ## Openstaand / niet geverifieerd
 - **Docker-image nog niet gebouwd**: Docker Desktop draaide niet op de dev-pc. `docker compose config` is wel geldig. Eerste build op de server controleren.
 - Service worker registreerde niet in de ingebouwde browser van de dev-omgeving ("unknown error when fetching the script", terwijl `/sw.js` 200 geeft) — waarschijnlijk een beperking van die browser; controleren op gsm (fase 14).
 - PWA-icoon is enkel SVG; PNG 192/512 toevoegen in fase 14 (sommige Android-versies vereisen PNG).
-- Binance-paren in `config/coins.yaml` (vooral HYPE, FARTCOIN, SPX = null) automatisch valideren in fase 1.
+- Binance-paren worden nu bij elke Radar-run gecontroleerd (`meta.badBinancePairs`); een ongeldig paar valt terug op CoinGecko.
+- Radar draait elke 15 min als aparte ronde en deelt de globale Nova-lock. Geschatte duur eerste run: ±30 s (±75 Binance-calls met 4 tegelijk + ±6 CoinGecko-calls met 2,1 s tussenpoos); op de server controleren dat dit onder de agent-timeout (110 s) blijft.
 - Nova-ronde gebruikt één globale lock: een snelle radar-run wordt overgeslagen als de volledige ronde loopt. In fase 4 herzien zodra de AI-rapporten (traag) erbij komen — rapporten dan ná de ronde, buiten de lock, via de AI-wachtrij.
 - `config/scoring.yaml` → `newAgentWeight` wordt nog niet gebruikt (contract-default is 0.2); koppelen in fase 4.
 
 ## Notities voor volgende sessie
+- Trendline-scoring (gewichten in `FACTOR_WEIGHTS`, `TF_WEIGHTS` in `technical.js`) is een eerste inschatting, nog niet gebacktest; fase 5 en 8 stellen dat bij. RSI oversold/overbought telt bewust mild mee (max ±0,5) zodat de trend domineert.
 - Starten lokaal: `DATA_DIR=<map> COOKIE_SECURE=false OLLAMA_URL=http://127.0.0.1:11434 node src/server.js`
 - Tests gebruiken in-memory SQLite (`test/helpers.js` → `makeContext`).
 - Express 5 + zod 4 + preact 11 + croner 11 + better-sqlite3 13.

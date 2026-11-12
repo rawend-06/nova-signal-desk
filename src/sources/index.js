@@ -1,0 +1,15 @@
+// Bouwt alle databronnen rond één gedeelde HTTP-client.
+import { createHttpClient } from './http.js';
+import { createBinance } from './binance.js';
+import { createCoinGecko } from './coingecko.js';
+import { createFearGreed, createFx } from './macro.js';
+
+export function createSources({ env, log, heartbeats, http } = {}) {
+  const client = http ?? createHttpClient({ log: log?.child('http'), heartbeats });
+  return {
+    binance: createBinance({ http: client }),
+    coingecko: createCoinGecko({ http: client, apiKey: env?.COINGECKO_API_KEY ?? '' }),
+    feargreed: createFearGreed({ http: client }),
+    fx: createFx({ http: client }),
+  };
+}

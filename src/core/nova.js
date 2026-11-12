@@ -22,6 +22,9 @@ export function createNova({
   runsRepo,
   heartbeat,
   aiQueue,
+  candlesRepo = null,
+  marketRepo = null,
+  sources = null,
   config,
   log,
   defaultTimeoutMs = 120_000,
@@ -125,7 +128,7 @@ export function createNova({
   async function execute(runId, plan, disabled, coins) {
     const statuses = current.statuses;
     const results = {};
-    const ctxBase = Object.freeze({ runId, coins, config, now: Date.now() });
+    const ctxBase = Object.freeze({ runId, coins, config, now: Date.now(), candles: candlesRepo, market: marketRepo, sources });
 
     for (const name of disabled) {
       statuses.set(name, 'disabled');

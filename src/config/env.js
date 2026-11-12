@@ -35,6 +35,7 @@ const schema = z.object({
   ANALYSIS_CRON: z.string().min(1).default('0 */3 * * *'),
   AGENT_TIMEOUT_MS: int(120_000, 1_000, 60 * 60 * 1000),
   AI_TASK_TIMEOUT_MS: int(300_000, 1_000, 60 * 60 * 1000),
+  COINGECKO_API_KEY: z.string().default(''), // optioneel: gratis Demo-key
   RUN_RETENTION_DAYS: int(30, 1, 3650),
 });
 

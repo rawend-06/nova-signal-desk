@@ -14,8 +14,7 @@ nieuws en sentiment tot **KOPEN OVERWEGEN / WACHTEN / VERMIJDEN** per munt, met 
 | 📰 **Pulse** | Nieuws en sentiment |
 | 🛡️ **Sentinel** | Risico, scam-checks en portfolio-bewaking |
 
-**Status:** fase 0 (basis) is klaar: login, database, Docker, agent-architectuur.
-De agents geven nog geen data; zie [PROGRESS.md](PROGRESS.md) voor het plan.
+**Status:** fase 0 (basis), fase 1 (data-laag: Radar) en fase 2 (Trendline) zijn klaar; zie [PROGRESS.md](PROGRESS.md) voor het plan.
 
 ---
 

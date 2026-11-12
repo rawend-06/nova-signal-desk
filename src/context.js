@@ -4,6 +4,9 @@ import { createSessionsRepo } from './db/repos/sessions.js';
 import { createLoginAttemptsRepo } from './db/repos/loginAttempts.js';
 import { createAgentSettingsRepo, createRunsRepo } from './db/repos/agents.js';
 import { createHeartbeatsRepo } from './db/repos/heartbeats.js';
+import { createCandlesRepo } from './db/repos/candles.js';
+import { createMarketRepo } from './db/repos/market.js';
+import { createSources } from './sources/index.js';
 import { createSessionManager } from './auth/sessions.js';
 import { createLoginLimiter } from './auth/security.js';
 import { createAiQueue } from './core/aiQueue.js';
@@ -11,14 +14,17 @@ import { createNova } from './core/nova.js';
 import { createScheduler } from './core/scheduler.js';
 import { createOllamaClient } from './llm/ollama.js';
 
-export function createContext({ env, config, db, agents, loadErrors = [], log, ollama }) {
+export function createContext({ env, config, db, agents, loadErrors = [], log, ollama, sources }) {
   const usersRepo = createUsersRepo(db);
   const sessionsRepo = createSessionsRepo(db);
   const loginAttemptsRepo = createLoginAttemptsRepo(db);
   const agentSettingsRepo = createAgentSettingsRepo(db);
   const runsRepo = createRunsRepo(db);
   const heartbeatsRepo = createHeartbeatsRepo(db);
+  const candlesRepo = createCandlesRepo(db);
+  const marketRepo = createMarketRepo(db);
 
+  sources ??= createSources({ env, log, heartbeats: heartbeatsRepo });
   const sessions = createSessionManager({
     sessionsRepo,
     usersRepo,
@@ -38,6 +44,9 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     runsRepo,
     heartbeat: heartbeatsRepo,
     aiQueue,
+    candlesRepo,
+    marketRepo,
+    sources,
     config,
     log: log.child('nova'),
     defaultTimeoutMs: env.AGENT_TIMEOUT_MS,
@@ -57,6 +66,9 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     agentSettingsRepo,
     runsRepo,
     heartbeatsRepo,
+    candlesRepo,
+    marketRepo,
+    sources,
     sessions,
     loginLimiter,
     aiQueue,

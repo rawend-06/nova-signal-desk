@@ -22,7 +22,7 @@ coins:
   - { symbol: SOL,  name: Solana,         coingeckoId: solana,            binance: SOLUSDT }
   - { symbol: TRX,  name: TRON,           coingeckoId: tron,              binance: TRXUSDT }
   - { symbol: ADA,  name: Cardano,        coingeckoId: cardano,           binance: ADAUSDT }
-  - { symbol: HYPE, name: Hyperliquid,    coingeckoId: hyperliquid,       binance: null }
+  - { symbol: HYPE, name: Hyperliquid,    coingeckoId: hyperliquid,       binance: HYPEUSDT }
   - { symbol: LINK, name: Chainlink,      coingeckoId: chainlink,         binance: LINKUSDT }
   - { symbol: XLM,  name: Stellar,        coingeckoId: stellar,           binance: XLMUSDT }
   - { symbol: BCH,  name: Bitcoin Cash,   coingeckoId: bitcoin-cash,      binance: BCHUSDT }

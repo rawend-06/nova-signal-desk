@@ -7,6 +7,7 @@ import helmet from 'helmet';
 import { apiRateLimit, csrfProtection, originCheck, requireAuth } from './auth/security.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createAgentsRouter } from './routes/agents.js';
+import { createMarketRouter } from './routes/market.js';
 import { createRunsRouter } from './routes/runs.js';
 import { createHealthHandler, createSystemRouter } from './routes/system.js';
 
@@ -76,6 +77,7 @@ export function createApp(ctx) {
   api.use(requireAuth);
   api.use('/agents', createAgentsRouter(ctx));
   api.use('/runs', createRunsRouter(ctx));
+  api.use('/market', createMarketRouter(ctx));
   api.use('/system', createSystemRouter(ctx));
   api.use((req, res) => res.status(404).json({ error: 'Niet gevonden.' }));
   app.use('/api', api);
