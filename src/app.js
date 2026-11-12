@@ -1,0 +1,118 @@
+// De Express-app: beveiligingsheaders, sessies, CSRF, API-routes en de PWA.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import express from 'express';
+import helmet from 'helmet';
+import { apiRateLimit, csrfProtection, originCheck, requireAuth } from './auth/security.js';
+import { createAuthRouter } from './routes/auth.js';
+import { createAgentsRouter } from './routes/agents.js';
+import { createRunsRouter } from './routes/runs.js';
+import { createHealthHandler, createSystemRouter } from './routes/system.js';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const PUBLIC_DIR = path.join(ROOT, 'public');
+const NODE_MODULES = path.join(ROOT, 'node_modules');
+
+// Front-end bibliotheken, rechtstreeks uit node_modules (vaste versies via package-lock).
+const VENDOR_FILES = {
+  'preact.mjs': 'preact/dist/preact.mjs',
+  'hooks.mjs': 'preact/hooks/dist/hooks.mjs',
+  'htm.mjs': 'htm/dist/htm.mjs',
+};
+
+export function createApp(ctx) {
+  const { env, log, sessions } = ctx;
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', env.TRUST_PROXY);
+
+  // Nonce per verzoek voor de inline import-map (strikte CSP zonder 'unsafe-inline').
+  app.use((req, res, next) => {
+    res.locals.nonce = crypto.randomBytes(16).toString('base64');
+    next();
+  });
+
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        useDefaults: true,
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'", (req, res) => `'nonce-${res.locals.nonce}'`],
+          styleSrc: ["'self'"],
+          imgSrc: ["'self'", 'data:', 'blob:'],
+          connectSrc: ["'self'"],
+          fontSrc: ["'self'"],
+          objectSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+          baseUri: ["'self'"],
+          formAction: ["'self'"],
+          workerSrc: ["'self'"],
+          manifestSrc: ["'self'"],
+          upgradeInsecureRequests: env.COOKIE_SECURE ? [] : null,
+        },
+      },
+      strictTransportSecurity: env.COOKIE_SECURE ? { maxAge: 15552000, includeSubDomains: false } : false,
+      crossOriginEmbedderPolicy: false,
+      referrerPolicy: { policy: 'same-origin' },
+    }),
+  );
+
+  app.get('/health', createHealthHandler(ctx));
+
+  // ── API ──
+  const api = express.Router();
+  api.use(apiRateLimit({ perMinute: 300 }));
+  api.use(express.json({ limit: '100kb' }));
+  api.use(sessions.middleware);
+  api.use(originCheck({ publicOrigin: env.PUBLIC_ORIGIN }));
+  api.use(csrfProtection({ exempt: ['/auth/login'] }));
+  api.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+  api.use('/auth', createAuthRouter({ ...ctx, log: log.child('auth') }));
+  api.use(requireAuth);
+  api.use('/agents', createAgentsRouter(ctx));
+  api.use('/runs', createRunsRouter(ctx));
+  api.use('/system', createSystemRouter(ctx));
+  api.use((req, res) => res.status(404).json({ error: 'Niet gevonden.' }));
+  app.use('/api', api);
+
+  // ── Front-end ──
+  app.get('/vendor/:file', (req, res) => {
+    const rel = VENDOR_FILES[req.params.file];
+    if (!rel) return res.status(404).end();
+    res.type('text/javascript').set('Cache-Control', 'public, max-age=86400');
+    res.sendFile(path.join(NODE_MODULES, rel));
+  });
+  app.get('/sw.js', (req, res) => {
+    res.set('Cache-Control', 'no-cache').type('text/javascript').sendFile(path.join(PUBLIC_DIR, 'sw.js'));
+  });
+  app.use(express.static(PUBLIC_DIR, { index: false, maxAge: env.NODE_ENV === 'production' ? '1h' : 0 }));
+
+  // index.html met nonce invullen; elke andere GET-pagina = de single-page app.
+  const indexTemplate = fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    if (path.extname(req.path)) return next(); // ontbrekend bestand → 404, geen HTML
+    res
+      .type('html')
+      .set('Cache-Control', 'no-cache')
+      .send(indexTemplate.replaceAll('{{NONCE}}', res.locals.nonce));
+  });
+
+  app.use((req, res) => res.status(404).json({ error: 'Niet gevonden.' }));
+
+  // Centrale foutafhandeling: nooit stacktraces naar de browser.
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, req, res, next) => {
+    if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Ongeldige JSON.' });
+    if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Verzoek te groot.' });
+    log.error('Onverwachte fout', { path: req.path, err });
+    res.status(500).json({ error: 'Er ging iets mis op de server.' });
+  });
+
+  return app;
+}

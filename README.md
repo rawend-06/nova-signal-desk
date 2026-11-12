@@ -1,0 +1,245 @@
+# Nova Signal Desk
+
+Self-hosted crypto-signaal-agent met 5 AI-personas. Combineert marktdata, technische analyse,
+nieuws en sentiment tot **KOPEN OVERWEGEN / WACHTEN / VERMIJDEN** per munt, met uitleg.
+
+> ⚠️ **Geen financieel advies. Jij beslist.** De app koppelt nooit aan een wallet of exchange
+> en plaatst nooit orders. Alles is 100% gratis (lokale AI via Ollama, gratis API's).
+
+| Persona | Rol |
+|---|---|
+| 🌟 **Nova** | Hoofdagent (orchestrator): roept de anderen aan, combineert, schrijft het rapport |
+| 📡 **Radar** | Marktdata en nieuwe munten |
+| 📈 **Trendline** | Technische analyse en grafieken |
+| 📰 **Pulse** | Nieuws en sentiment |
+| 🛡️ **Sentinel** | Risico, scam-checks en portfolio-bewaking |
+
+**Status:** fase 0 (basis) is klaar: login, database, Docker, agent-architectuur.
+De agents geven nog geen data; zie [PROGRESS.md](PROGRESS.md) voor het plan.
+
+---
+
+## Installatie op je server (Docker)
+
+Vereisten: Linux-server met Docker + Docker Compose, en Caddy als reverse proxy.
+
+```bash
+git clone <jouw-repo> nova-signal-desk
+cd nova-signal-desk
+cp .env.example .env
+nano .env                         # pas aan waar nodig
+mkdir -p data backups/litestream
+sudo chown -R 1000:1000 data      # de app draait als gebruiker "node" (uid 1000)
+docker compose up -d --build
+```
+
+### Gebruiker aanmaken
+
+```bash
+docker compose run --rm -it app node scripts/create-user.js jouwnaam
+```
+
+Het wachtwoord wordt onzichtbaar gevraagd (min. 12 tekens). Hetzelfde commando met een
+bestaande naam zet een nieuw wachtwoord en logt alle sessies uit.
+
+### Ollama-model downloaden
+
+```bash
+docker compose exec ollama ollama pull gemma3:4b
+```
+
+`gemma3:4b` (±3,3 GB) is het voorlopige standaardmodel voor tekst én vision (het kan
+grafiekfoto's lezen). In fase 4 worden 2–3 kleine modellen getest op snelheid en kwaliteit
+van de Nederlandse uitleg; het beste wordt dan de standaard.
+
+### Caddy
+
+Caddy op de host (de app luistert alleen op `127.0.0.1:3000`):
+
+```caddy
+nova.jouwdomein.be {
+    reverse_proxy 127.0.0.1:3000
+}
+```
+
+Zet in `.env`: `COOKIE_SECURE=true`, `TRUST_PROXY=1` en eventueel
+`PUBLIC_ORIGIN=https://nova.jouwdomein.be`.
+
+> Draait Caddy zelf in Docker? Hang de Caddy-container aan het netwerk `nova_nova`
+> en gebruik `reverse_proxy nova-app:3000`. Haal dan de `ports:` weg bij `app`.
+
+### Controleren
+
+```bash
+curl -s https://nova.jouwdomein.be/health        # {"status":"ok",...}
+docker compose ps
+docker compose logs -f app
+```
+
+---
+
+## Beveiliging
+
+- **Login** met bcrypt-hash, httpOnly/Secure/SameSite=Strict-sessiecookie (in SQLite, enkel als
+  hash bewaard), rate limiting (5 mislukte pogingen per 15 min per naam, 20 per IP).
+- **CSRF-token** op elke wijziging + controle van de `Origin`-header.
+- **Helmet** met strikte Content-Security-Policy (geen externe scripts), HSTS achter HTTPS.
+- Invoer gevalideerd met `zod`, JSON-body max 100 KB.
+- Container draait als niet-root, met read-only bestandssysteem.
+
+### Ollama is NIET van buitenaf bereikbaar
+
+In `docker-compose.yml` heeft `ollama` bewust **geen** `ports:`. Alleen de app bereikt hem via het
+interne Docker-netwerk. Controleer dit op je server:
+
+```bash
+docker compose port ollama 11434    # moet een fout/lege uitvoer geven
+sudo ss -tlnp | grep 11434          # moet LEEG zijn
+```
+
+Van buitenaf (vanaf je gsm of pc) moet `http://<server-ip>:11434` **niet** antwoorden.
+
+### Geheimen
+
+`.env`, `data/` (database) en `backups/` staan in `.gitignore`. Zet nooit keys of wachtwoorden
+in de code. Controleer voor een commit: `git status` mag geen `.env` tonen.
+
+### Dependencies controleren
+
+```bash
+npm run audit          # of: docker compose run --rm app npm audit --omit=dev
+```
+
+Doe dit bv. maandelijks, en herbouw daarna: `docker compose build --pull && docker compose up -d`.
+
+---
+
+## Back-ups
+
+Vanaf fase 0 draait **Litestream**: elke wijziging aan `data/nova.db` wordt doorlopend gekopieerd
+naar `LITESTREAM_REPLICA_PATH` (standaard `./backups/litestream`). Zet dat pad liefst op een
+**andere schijf**: een kopie op dezelfde schijf beschermt niet tegen een kapotte schijf.
+
+Dagelijkse snapshots, integriteitscontrole, automatisch herstel en een herstelknop volgen in fase B.
+
+Handmatig herstellen vanaf Litestream (app gestopt):
+
+```bash
+docker compose stop app litestream
+mv data/nova.db data/nova.db.kapot
+docker run --rm -v "$PWD/data:/data" -v "$PWD/backups/litestream:/replica" \
+  litestream/litestream:0.3.13 restore -o /data/nova.db file:///replica/nova.db
+sudo chown 1000:1000 data/nova.db
+docker compose up -d
+```
+
+---
+
+## Lokaal ontwikkelen (zonder Docker)
+
+```bash
+npm install
+cp .env.example .env    # zet COOKIE_SECURE=false en OLLAMA_URL=http://127.0.0.1:11434
+npm run user:create -- jouwnaam
+npm run dev             # http://localhost:3000
+npm test
+```
+
+---
+
+## Zelf een agent maken
+
+Elke agent is **één bestand** in `src/agents/`. Nova laadt automatisch elk `.js`-bestand in die map
+(behalve bestanden die met `_` beginnen). Je hoeft nergens anders code aan te passen.
+
+### Stap voor stap: een "volume-alarm"-agent
+
+1. **Kopieer het sjabloon**
+
+   ```bash
+   cp src/agents/_template.js src/agents/volume-alarm.js
+   ```
+
+2. **Pas de beschrijving aan** bovenaan het bestand:
+
+   ```js
+   export default {
+     name: 'volume-alarm',
+     description: 'Waarschuwt als het volume plots veel hoger is dan normaal.',
+     icon: '🔊',
+     schedule: null,          // alleen in de volledige analyse-ronde
+     dependsOn: ['radar'],    // heeft de marktdata van Radar nodig
+     usesAI: false,           // geen Ollama → niet in de AI-wachtrij
+     defaultWeight: 0.2,      // nieuwe agent: laag gewicht tot hij zich bewijst
+   ```
+
+3. **Schrijf `run(context)`**. Je krijgt de resultaten van je afhankelijkheden in
+   `context.results` en geeft per munt een deelscore terug:
+
+   ```js
+     async run(context) {
+       const coins = {};
+       for (const symbol of context.coins) {
+         const radar = context.results.radar?.coins?.[symbol];
+         const ratio = radar?.factors?.volume_ratio;   // voorbeeld-factor van Radar
+         if (ratio == null) continue;                  // geen data → niet gokken
+         coins[symbol] = {
+           score: ratio > 3 ? 15 : 0,                  // -100 … +100
+           confidence: 0.4,                            // 0 … 1
+           pros: ratio > 3 ? [`Volume ${ratio.toFixed(1)}× hoger dan gemiddeld`] : [],
+           cons: [],
+           warnings: ratio > 3 ? ['Plotse volumepiek: check of er nieuws is'] : [],
+           factors: { volume_ratio: ratio },           // voor de leer-job
+         };
+       }
+       return { coins, meta: { note: `${Object.keys(coins).length} munten bekeken` } };
+     },
+   };
+   ```
+
+4. **Herstart de app**: `docker compose restart app`.
+
+5. **Kijk op de Agents-pagina.** Je ziet of de agent geladen is (anders staat bovenaan de
+   foutmelding, bv. een ontbrekende `description`), wanneer hij draaide, hoe lang het duurde en of er
+   fouten waren. Je kan hem daar aan/uit zetten en zijn gewicht aanpassen.
+
+### Regels van het contract
+
+| Veld | Verplicht | Uitleg |
+|---|---|---|
+| `name` | ✔ | kleine letters/cijfers/streepjes, uniek |
+| `description`, `icon` | ✔ | getoond in de UI |
+| `run(context)` | ✔ | async functie, geeft `{ coins, meta }` terug |
+| `schedule` | | cron (Europe/Brussels) om zelfstandig te draaien, of `null` |
+| `dependsOn` | | agents die eerst klaar moeten zijn |
+| `usesAI` | | `true` → via de AI-wachtrij (één AI-taak tegelijk) |
+| `timeoutMs` | | max. duur, standaard `AGENT_TIMEOUT_MS` |
+| `defaultWeight` | | startgewicht 0–5, standaard 0.2 |
+
+- Een fout (`throw`) of time-out in je agent stopt Nova niet: de andere agents gaan gewoon door,
+  en de ronde toont dat jouw agent ontbrak. Agents die van de jouwe afhangen worden overgeslagen.
+- Scores worden begrensd op -100…+100 en betrouwbaarheid op 0…1. Ongeldige munten worden
+  genegeerd en gemeld.
+- Geef `context.signal` mee aan `fetch()` zodat een time-out je agent echt kan stoppen.
+- Verzin nooit data: laat een munt weg of zet een waarschuwing.
+
+---
+
+## Projectstructuur
+
+```
+src/
+  server.js, app.js, context.js   opstart, Express-app, samenstelling
+  config/                         .env- en YAML-validatie
+  db/                             SQLite, migraties, repositories
+  auth/                           wachtwoorden, sessies, CSRF, rate limiting
+  core/                           Nova (orchestrator), agent-contract/-loader, AI-wachtrij, planner
+  agents/                         plug-in agents (+ _template.js)
+  scoring/                        combinatie van deelscores (volledig model in fase 4)
+  llm/                            Ollama-client
+  routes/                         API-routes
+public/                           PWA zonder build-stap (Preact + htm)
+config/                           coins.yaml, accounts.yaml, scoring.yaml — zelf aan te passen
+scripts/                          create-user.js
+test/                             node:test
+```

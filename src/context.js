@@ -1,0 +1,69 @@
+// Bouwt alle onderdelen van de app op één plek (handig voor server.js én tests).
+import { createUsersRepo } from './db/repos/users.js';
+import { createSessionsRepo } from './db/repos/sessions.js';
+import { createLoginAttemptsRepo } from './db/repos/loginAttempts.js';
+import { createAgentSettingsRepo, createRunsRepo } from './db/repos/agents.js';
+import { createHeartbeatsRepo } from './db/repos/heartbeats.js';
+import { createSessionManager } from './auth/sessions.js';
+import { createLoginLimiter } from './auth/security.js';
+import { createAiQueue } from './core/aiQueue.js';
+import { createNova } from './core/nova.js';
+import { createScheduler } from './core/scheduler.js';
+import { createOllamaClient } from './llm/ollama.js';
+
+export function createContext({ env, config, db, agents, loadErrors = [], log, ollama }) {
+  const usersRepo = createUsersRepo(db);
+  const sessionsRepo = createSessionsRepo(db);
+  const loginAttemptsRepo = createLoginAttemptsRepo(db);
+  const agentSettingsRepo = createAgentSettingsRepo(db);
+  const runsRepo = createRunsRepo(db);
+  const heartbeatsRepo = createHeartbeatsRepo(db);
+
+  const sessions = createSessionManager({
+    sessionsRepo,
+    usersRepo,
+    ttlHours: env.SESSION_TTL_HOURS,
+    secure: env.COOKIE_SECURE,
+  });
+  const loginLimiter = createLoginLimiter({
+    attemptsRepo: loginAttemptsRepo,
+    maxAttempts: env.LOGIN_MAX_ATTEMPTS,
+    windowMin: env.LOGIN_WINDOW_MIN,
+  });
+  const aiQueue = createAiQueue({ timeoutMs: env.AI_TASK_TIMEOUT_MS, log: log.child('ai') });
+  const nova = createNova({
+    agents,
+    loadErrors,
+    agentSettingsRepo,
+    runsRepo,
+    heartbeat: heartbeatsRepo,
+    aiQueue,
+    config,
+    log: log.child('nova'),
+    defaultTimeoutMs: env.AGENT_TIMEOUT_MS,
+    maxWeight: config.scoring.maxAgentWeight,
+  });
+  const scheduler = createScheduler({ timezone: env.TZ, heartbeatsRepo, log: log.child('planner') });
+
+  return {
+    env,
+    config,
+    db,
+    log,
+    startedAt: Date.now(),
+    usersRepo,
+    sessionsRepo,
+    loginAttemptsRepo,
+    agentSettingsRepo,
+    runsRepo,
+    heartbeatsRepo,
+    sessions,
+    loginLimiter,
+    aiQueue,
+    nova,
+    scheduler,
+    ollama:
+      ollama ??
+      createOllamaClient({ baseUrl: env.OLLAMA_URL, model: env.OLLAMA_MODEL, visionModel: env.OLLAMA_VISION_MODEL }),
+  };
+}

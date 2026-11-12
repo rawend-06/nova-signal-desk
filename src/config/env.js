@@ -1,0 +1,73 @@
+// Leest en valideert alle instellingen uit .env / process.env.
+// De app start niet met een ongeldige configuratie: liever een duidelijke fout bij opstart
+// dan vreemd gedrag later.
+import fs from 'node:fs';
+import path from 'node:path';
+import { z } from 'zod';
+
+const bool = (def) =>
+  z
+    .enum(['true', 'false', '1', '0'])
+    .default(def)
+    .transform((v) => v === 'true' || v === '1');
+
+const int = (def, min, max) => z.coerce.number().int().min(min).max(max).default(def);
+
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  PORT: int(3000, 1, 65535),
+  HOST: z.string().default('0.0.0.0'),
+  DATA_DIR: z.string().default('./data'),
+  TZ: z.string().default('Europe/Brussels'),
+  LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
+
+  SESSION_TTL_HOURS: int(168, 1, 24 * 90),
+  COOKIE_SECURE: bool('true'),
+  TRUST_PROXY: z.string().default('1'),
+  PUBLIC_ORIGIN: z.union([z.literal(''), z.url()]).default(''),
+  LOGIN_MAX_ATTEMPTS: int(5, 1, 100),
+  LOGIN_WINDOW_MIN: int(15, 1, 24 * 60),
+
+  OLLAMA_URL: z.url().default('http://ollama:11434'),
+  OLLAMA_MODEL: z.string().min(1).default('gemma3:4b'),
+  OLLAMA_VISION_MODEL: z.string().min(1).default('gemma3:4b'),
+
+  ANALYSIS_CRON: z.string().min(1).default('0 */3 * * *'),
+  AGENT_TIMEOUT_MS: int(120_000, 1_000, 60 * 60 * 1000),
+  AI_TASK_TIMEOUT_MS: int(300_000, 1_000, 60 * 60 * 1000),
+  RUN_RETENTION_DAYS: int(30, 1, 3650),
+});
+
+function parseTrustProxy(value) {
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  if (/^\d+$/.test(value)) return Number(value);
+  return value; // bv. 'loopback' of een IP/subnet
+}
+
+/**
+ * @param {object} [overrides] waarden die process.env overschrijven (handig voor tests)
+ * @param {{ loadDotEnv?: boolean }} [opts]
+ */
+export function loadEnv(overrides = {}, { loadDotEnv = true } = {}) {
+  if (loadDotEnv) {
+    const file = path.resolve('.env');
+    if (fs.existsSync(file)) process.loadEnvFile(file);
+  }
+  const raw = { ...process.env, ...overrides };
+  // Lege strings behandelen als "niet ingevuld", zodat defaults gelden.
+  for (const key of Object.keys(raw)) if (raw[key] === '' && key !== 'PUBLIC_ORIGIN') delete raw[key];
+
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) {
+    const lines = parsed.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`);
+    throw new Error(`Ongeldige configuratie in .env:\n${lines.join('\n')}`);
+  }
+  const env = parsed.data;
+  return Object.freeze({
+    ...env,
+    TRUST_PROXY: parseTrustProxy(env.TRUST_PROXY),
+    DATA_DIR: path.resolve(env.DATA_DIR),
+    PUBLIC_ORIGIN: env.PUBLIC_ORIGIN ? new URL(env.PUBLIC_ORIGIN).origin : '',
+  });
+}

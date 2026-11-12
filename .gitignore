@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Geheimen — NOOIT committen
+.env
+.env.*
+!.env.example
+
+# Database, back-ups en runtime-data
+data/
+backups/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+
+# Overig
+coverage/
+*.log
+.DS_Store
+Thumbs.db

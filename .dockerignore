@@ -1,0 +1,16 @@
+node_modules
+data
+backups
+.env
+.env.*
+!.env.example
+.git
+.gitignore
+test
+coverage
+*.log
+*.db
+*.db-wal
+*.db-shm
+NOVA_PROMPT_NIEUW.md
+PROGRESS.md

@@ -1,0 +1,217 @@
+# Nova Signal Desk — PROGRESS
+
+> Lees dit bestand eerst bij elke nieuwe sessie. Volledige opdracht: `NOVA_PROMPT_NIEUW.md`.
+
+## Status
+- **Fase 0 (basis) is klaar** (2026-11-12). Volgende: **fase 1 — data-laag** (wacht op go van de gebruiker).
+- Tests: `npm test` → 39/39 groen (contract, loader, planning, Nova, aggregatie, AI-wachtrij, HTTP/auth).
+
+## Afgerond
+- [x] Voorstel structuur, database-schema en faseplan (akkoord gekregen).
+- [x] **Fase 0 — basis**
+  - `.env`-validatie (`src/config/env.js`), YAML-config (`config/*.yaml`, gevalideerd in `src/config/files.js`)
+  - SQLite (WAL) + migratie-runner + `001_init.sql`; quick_check bij opstart (bij corruptie: duidelijke fout + exit)
+  - Login: bcryptjs (12 rondes), sessies in SQLite (hash van sessie-ID), cookie `__Host-nova_sid` (httpOnly, Secure, SameSite=Strict, glijdend 7 d), rate limit via `login_attempts` (5/naam, 20/IP per 15 min), CSRF-token (`X-CSRF-Token`) + Origin-check, helmet met nonce-CSP, API-limiet 300/min/IP
+  - `scripts/create-user.js` (wachtwoord verborgen gevraagd, min. 12 tekens; bestaande naam = wachtwoord resetten + alle sessies uitloggen)
+  - Agent-architectuur: `core/agentContract.js` (validatie + normalisatie), `core/agentLoader.js` (laadt elk `src/agents/*.js` behalve `_*`), `core/plan.js` (topologische niveaus, cyclus-/onbekende-dep-detectie), `core/nova.js` (orchestrator: parallel per niveau, time-out per agent, fouten geïsoleerd, afhankelijken overgeslagen, resultaten + duur + fouten in DB), `core/aiQueue.js` (1 tegelijk, prioriteit, time-out), `scoring/aggregate.js` (voorlopige gewogen combinatie)
+  - `src/agents/_template.js` + stubs radar/trendline/pulse/sentinel (geven eerlijk "nog niet gebouwd" terug, geen verzonnen data)
+  - Planner (croner, Europe/Brussels): volledige ronde (`ANALYSIS_CRON`), radar elke 15 min, pulse elke 30 min, opschonen elk uur; hartslag per taak in `heartbeats`
+  - API: `/api/auth/{login,logout,me}`, `/api/agents` (GET, PATCH aan/uit + gewicht), `/api/runs` (POST = "Nu vernieuwen", GET lijst/detail), `/api/system`; publieke `/health`
+  - UI (PWA-shell, Preact+htm zonder build): login, Dashboard (laatste ronde, ontbrekende agents, "Nu vernieuwen"), Agents-pagina (aan/uit, gewicht, laatst gedraaid, duur, fouten, laadfouten), Systeem-pagina (RAM, schijf, Ollama, AI-wachtrij, taken 🟢🟠🔴); disclaimer op elke pagina; mobiel getest (375 px)
+  - Docker: multi-stage `Dockerfile` (non-root, healthcheck), `docker-compose.yml` (app op 127.0.0.1, read-only fs; ollama zonder poorten met 6g/3 cpus + NUM_PARALLEL=1/MAX_LOADED_MODELS=1/KEEP_ALIVE=5m; litestream-sidecar), `docker/litestream.yml`
+  - README: installatie, Caddy, beveiligingscontroles (Ollama-poort), audit, Litestream-herstel, "Zelf een agent maken"
+
+## Nog te doen
+- [ ] Fase 1 — data-laag (zie faseplan)
+- [ ] Fase 2 t/m 14 + B (back-ups)
+
+## Openstaand / niet geverifieerd
+- **Docker-image nog niet gebouwd**: Docker Desktop draaide niet op de dev-pc. `docker compose config` is wel geldig. Eerste build op de server controleren.
+- Service worker registreerde niet in de ingebouwde browser van de dev-omgeving ("unknown error when fetching the script", terwijl `/sw.js` 200 geeft) — waarschijnlijk een beperking van die browser; controleren op gsm (fase 14).
+- PWA-icoon is enkel SVG; PNG 192/512 toevoegen in fase 14 (sommige Android-versies vereisen PNG).
+- Binance-paren in `config/coins.yaml` (vooral HYPE, FARTCOIN, SPX = null) automatisch valideren in fase 1.
+- Nova-ronde gebruikt één globale lock: een snelle radar-run wordt overgeslagen als de volledige ronde loopt. In fase 4 herzien zodra de AI-rapporten (traag) erbij komen — rapporten dan ná de ronde, buiten de lock, via de AI-wachtrij.
+- `config/scoring.yaml` → `newAgentWeight` wordt nog niet gebruikt (contract-default is 0.2); koppelen in fase 4.
+
+## Notities voor volgende sessie
+- Starten lokaal: `DATA_DIR=<map> COOKIE_SECURE=false OLLAMA_URL=http://127.0.0.1:11434 node src/server.js`
+- Tests gebruiken in-memory SQLite (`test/helpers.js` → `makeContext`).
+- Express 5 + zod 4 + preact 11 + croner 11 + better-sqlite3 13.
+
+---
+
+## Belangrijke beslissingen (voorstel)
+
+| Onderwerp | Keuze | Waarom |
+|---|---|---|
+| Runtime | Node.js 22 LTS, ES modules | Licht, één taal voor server + UI |
+| Webserver | Express 5 | Eenvoudig, bekend, genoeg voor één gebruiker |
+| Database | SQLite via `better-sqlite3`, WAL-modus, SQL-migraties in `src/db/migrations/` | Snel, synchroon, één bestand, werkt met Litestream |
+| Frontend | Geen build-stap: vanilla ES modules + Preact/htm (gevendord, ~5 KB) | Geen bundler/npm-build nodig, kleine PWA, makkelijk te wijzigen |
+| Grafieken | TradingView `lightweight-charts` (gevendord) | Gratis, licht |
+| Indicatoren | Zelf geschreven (pure functies) + tests | `technicalindicators` is niet meer onderhouden; eigen code is controleerbaar |
+| Tests | Ingebouwde `node:test` | Geen extra dependency |
+| Planner | `croner` (ondersteunt tijdzone Europe/Brussels, geen deps) | Lichter en tijdzone-correct t.o.v. node-cron |
+| Config (munten, accounts, scoring) | YAML in `config/` | Leesbaar, commentaar mogelijk, zelf aan te passen |
+| `.env` | gevalideerd bij opstart (`zod`), app start niet met foute config | Fouten vroeg zien |
+| Login | 1 gebruiker, `bcryptjs`-hash, sessie-cookie (httpOnly, secure, sameSite=strict), sessies in SQLite, rate limit op login | Simpel en veilig; geen native build nodig |
+| CSRF | Synchronizer-token per sessie, header `X-CSRF-Token` | Werkt met fetch-API en formulieren |
+| Headers | `helmet` met strikte CSP (geen externe scripts, alles self-hosted) | |
+| Docker | `node:22-bookworm-slim` (prebuilt better-sqlite3), non-root user; compose met `app`, `ollama` (intern netwerk, géén poortpublicatie), `litestream` sidecar | |
+| AI | Ollama, standaard klein model (3–4B) via `.env`; één globale AI-wachtrij (concurrency 1) | Zuinige modus |
+| Beslissing | Altijd uit scoringsmodel in code; LLM schrijft alleen uitleg | Kwaliteit met klein model |
+
+## Projectstructuur (voorstel)
+
+```
+nova_AiAgent/
+├─ src/
+│  ├─ server.js              # start: config → db (+ integriteitscheck/herstel) → app → scheduler
+│  ├─ app.js                 # Express-app: helmet, sessies, csrf, routes, static
+│  ├─ config/
+│  │  ├─ env.js              # .env inlezen + valideren
+│  │  └─ files.js            # config/*.yaml inlezen + valideren
+│  ├─ db/
+│  │  ├─ index.js            # verbinding, pragma's, migratie-runner
+│  │  ├─ migrations/         # 001_init.sql, 002_….sql
+│  │  └─ repos/              # één module per tabelgroep (signals.js, agents.js, …)
+│  ├─ auth/                  # password.js, sessions.js, csrf.js, rateLimit.js, totp.js (later)
+│  ├─ core/
+│  │  ├─ nova.js             # orchestrator (Nova)
+│  │  ├─ agentContract.js    # validatie van agent-definitie en -resultaat
+│  │  ├─ agentLoader.js      # laadt automatisch alle src/agents/*.js (behalve _*.js)
+│  │  ├─ aiQueue.js          # één AI-taak tegelijk, prioriteiten (chat > rapport)
+│  │  ├─ scheduler.js        # croner-jobs
+│  │  ├─ heartbeat.js        # "laatst gelukt" per taak/bron
+│  │  └─ logger.js           # pino-achtige JSON-logger (licht)
+│  ├─ agents/                # PLUG-INS: één bestand = één agent
+│  │  ├─ _template.js        # sjabloon met uitleg
+│  │  ├─ radar.js            # marktdata, nieuwe munten
+│  │  ├─ trendline.js        # technische analyse
+│  │  ├─ pulse.js            # nieuws & sentiment
+│  │  └─ sentinel.js         # risico, scam-check, portfolio-bewaking
+│  ├─ sources/               # één module per databron
+│  │  ├─ http.js             # fetch + cache + rate limit + backoff bij 429
+│  │  ├─ binance.js  coingecko.js  feargreed.js  rss.js  reddit.js
+│  │  ├─ bluesky.js  telegram.js  cryptopanic.js  dexscreener.js
+│  │  └─ goplus.js  geckoterminal.js  fx.js (EUR/USD)
+│  ├─ analysis/              # pure functies: indicators/*.js, trend.js, levels.js, divergence.js
+│  ├─ sentiment/             # lexicon.js, crypto-lexicon.json, tickers.js, noise.js, spikes.js, events.js
+│  ├─ scoring/               # engine.js, advice.js, tradeLevels.js, confidence.js
+│  ├─ llm/                   # ollama.js, prompts/, validateOutput.js, templates.js (fallback-tekst)
+│  ├─ learning/              # nachtelijke leer-job, walk-forward, modelversies
+│  ├─ portfolio/  paper/  alerts/  journal/  tax/  radar/  hype/
+│  ├─ notify/                # telegram.js, webpush.js, dedup
+│  ├─ backup/                # snapshot.js, restore.js, integrity.js
+│  └─ routes/                # auth.js, api/*.js, health.js
+├─ public/                   # PWA zonder build-stap
+│  ├─ index.html  manifest.webmanifest  sw.js  icons/
+│  ├─ css/  js/ (pages/, components/, api.js, router.js)
+│  └─ vendor/                # preact+htm, lightweight-charts (vaste versies)
+├─ config/
+│  ├─ coins.yaml             # top ±15 + ±10 meme coins (aanpasbaar)
+│  ├─ accounts.yaml          # belangrijke accounts / betrouwbare bronnen + gewichten
+│  └─ scoring.yaml           # gewichten, drempels, risicofactoren
+├─ scripts/                  # create-user.js, backtest.js, restore.js, bench-models.js, audit.sh
+├─ test/                     # node:test
+├─ docker/litestream.yml
+├─ data/                     # (gitignored) nova.db, backups/
+├─ Dockerfile  docker-compose.yml  .env.example  .gitignore  .dockerignore
+├─ package.json  README.md  PROGRESS.md
+```
+
+## Agent-contract
+
+```js
+export default {
+  name: 'trendline',           // uniek, kleine letters
+  description: 'Technische analyse en grafieken',
+  icon: '📈',
+  schedule: '0 */3 * * *',     // cron (Europe/Brussels) of null = alleen binnen Nova-ronde
+  dependsOn: ['radar'],        // moeten eerst klaar zijn
+  usesAI: false,               // true → draait via de AI-wachtrij
+  timeoutMs: 60_000,
+  defaultWeight: 1.0,          // nieuwe agents: laag (bv. 0.2) tot er genoeg resultaten zijn
+  async run(context) {
+    // context = { coins, results: { radar: {...} }, config, db, log, signal (AbortSignal) }
+    return {
+      coins: {
+        BTC: {
+          score: 35,              // -100 … +100
+          confidence: 0.6,        // 0 … 1
+          pros: ['Koers boven EMA200 (1d)'],
+          cons: ['RSI 1h = 74 (overbought)'],
+          warnings: [],
+          factors: { rsi_1d: 0.2, trend_1d: 0.8 }   // ruwe deelfactoren → voor de leer-job
+        }
+      },
+      meta: { dataAgeSec: 120, missing: [] }
+    };
+  }
+};
+```
+
+**Nova (orchestrator), per ronde:**
+1. Laadt actieve agents (aan/uit + gewicht uit DB, standaard uit bestand).
+2. Topologische sortering op `dependsOn`; agents op hetzelfde niveau parallel (behalve `usesAI` → wachtrij).
+3. Elke agent met time-out + `try/catch`; fout = agent gemarkeerd als ontbrekend, afhankelijke agents krijgen `results.x = null` en beslissen zelf of ze nog kunnen draaien. Cyclus/onbekende dependency → agent uitgeschakeld met duidelijke fout.
+4. Resultaten + duur + fouten → `agent_runs`, `agent_results`.
+5. Scoring-engine combineert (gewogen, betrouwbaarheid meegerekend) → `signals`.
+6. Rapport via AI-wachtrij (of template-fallback / cache).
+
+## Database-schema (kern, uitgebreid per fase via migraties)
+
+**Fase 0 (basis):**
+- `users` (id, username, password_hash, totp_secret, created_at)
+- `sessions` (sid, user_id, csrf_token, expires_at, data)
+- `login_attempts` (ip, username, ts, ok)
+- `settings` (key, value_json) — o.a. paper-modus aan, valuta
+- `agent_settings` (name, enabled, weight, updated_at)
+- `runs` (id, trigger, started_at, finished_at, status, missing_agents_json)
+- `agent_runs` (id, run_id, agent, started_at, duration_ms, status, error)
+- `agent_results` (run_id, agent, coin, score, confidence, pros_json, cons_json, warnings_json, factors_json)
+- `heartbeats` (task, last_ok_at, last_error_at, last_error, fail_count)
+- `schema_migrations` (version, applied_at)
+
+**Later:**
+- Fase 1: `coins`, `candles` (coin, tf, open_time PK), `market_snapshots`, `global_metrics` (BTC-dominantie, F&G, EUR/USD), `http_cache`, `source_status`
+- Fase 3: `posts`, `mentions_daily`, `events`
+- Fase 4: `signals`, `reports`
+- Fase 5: `signal_outcomes`, `backtests`
+- Fase 6: `chat_messages`
+- Fase 7: `notifications` (dedup), `push_subscriptions`
+- Fase 8: `model_versions` (gewichten, metrics, actief, uitleg NL), `learning_log`, `feedback`
+- Fase 10–11: `transactions` (koop/verkoop, EUR, fee, notitie), `position_settings` (stop/doel/trailing), `position_status`, `journal_evals`, `watchlist`, `alerts`, `weekly_reports`
+- Fase 12–13: `scam_checks`, `radar_tokens`, `hype_tokens`
+- Fase 14: `paper_accounts`, `paper_trades`, `loss_limits`
+
+## Faseplan (één commit per fase, werkende app na elke fase)
+
+| Fase | Inhoud |
+|---|---|
+| **0 — Basis** | git init, package.json, `.env`-validatie, SQLite + migraties, Express + helmet + sessies + CSRF + login (rate limit) + `create-user`-script, agent-architectuur (loader, contract, Nova-orchestrator, AI-wachtrij-skelet, `_template.js`, 4 persona-stubs die "nog geen data" teruggeven), API voor agents (lijst, aan/uit, gewicht, laatste run), minimale UI (login, dashboard-skelet, Agents-pagina, disclaimer), `/health`, Dockerfile + compose (app, ollama intern, litestream), tests voor orchestrator/contract, README-basis |
+| 1 — Data-laag | http-client met cache/backoff, Binance klines + CoinGecko-fallback, CoinGecko markt, F&G, EUR-koers, Radar-agent |
+| 2 — Trendline | indicatoren + trend + steun/weerstand + divergenties + multi-timeframe, met tests |
+| 3 — Pulse | RSS, Reddit, Bluesky, (Telegram, CryptoPanic optioneel), lexicon-sentiment, ruisfilter, mention-spikes, events |
+| 4 — Sentinel + Nova | risico, scoringsmodel (`scoring.yaml`), advies/niveaus/invalidatie, Ollama-rapport met validatie + template-fallback + cache, tests scoring |
+| 5 — Accuraatheid | uitkomsten 24u/72u/7d, Track record-pagina, backtest-script vs. kopen-en-houden |
+| 6 — UI | dashboard, muntdetail met grafiek, agent-paneel, chat (data-injectie + tools), vision-upload |
+| 7 — Automatisatie | volledige planning, Telegram-bot, dagelijkse samenvatting 08:00 |
+| B — Back-ups | snapshots 04:00, retentie 7+4, integrity_check, auto-herstel, downloaden/terugzetten |
+| 8 — Leren | nachtelijke leer-job, walk-forward, ±10%, min. 30 signalen, versies + rollback, "Wat heb ik geleerd", feedback |
+| 9 — Uitleg | "Waarom?"-sectie, scenario's, ?-tooltips, doorvragen in chat |
+| 10 — Portfolio | posities, bewakingsmodus 🟢🟠🔴, opties + voor/nadelen, meldingen |
+| 11 — Extra's | scam-check, positiegrootte, watchlist/alarmen, dagboek, EUR, belastingexport, weekrapport |
+| 12 — Nieuwe munten | radar-pijplijn met filters, beoordeling, meldingen, leren |
+| 13 — Hype-modus | detectie, officieel contract, nauwe opvolging, verkoopsignalen |
+| 14 — Bescherming | paper trading (standaard aan), verlieslimiet, hartslag-meldingen, PWA + Web Push + offline |
+
+Opmerking: hartslag, `/health` en PWA-shell komen al in fase 0 als skelet; Litestream staat vanaf fase 0 in compose.
+
+## Eerlijke beperkingen (vooraf bekend)
+- **CoinGecko** gratis: met gratis "Demo"-key ±30 calls/min en een maandlimiet; "recent toegevoegde munten" is enkel in betalende plannen → nieuwe munten via DexScreener/GeckoTerminal.
+- **Reddit**: nieuwe API-apps vereisen sinds kort mogelijk goedkeuring door Reddit; de app werkt zonder Reddit.
+- **Telegram-kanalen lezen** (GramJS) vereist inloggen met je eigen telefoonnummer (eenmalig script, sessie in `.env`). Optioneel.
+- **Klein model op CPU**: ±5–15 tokens/s → rapporten enkel voor munten waarvan de score wijzigde; tool-calling van kleine modellen is onbetrouwbaar, dus de chat haalt relevante data zelf op (ticker/intent-herkenning in code) en geeft die mee.
+- **CPU/RAM van Ollama** op de Systeem-pagina: zonder Docker-socket (bewust, veiligheid) enkel via Ollama `/api/ps` + host-geheugen; geen exacte CPU% per container.
+- **Hype-modus**: het officiële contractadres is niet altijd automatisch met zekerheid te bepalen → dan meldt de app "onzeker" en raadt niets aan.

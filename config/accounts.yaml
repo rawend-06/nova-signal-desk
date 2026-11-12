@@ -1,0 +1,23 @@
+# Bronnen en "belangrijke accounts" voor Pulse (gebruikt vanaf fase 3).
+# weight: hoe zwaar een bron meetelt (0–5). Anonieme posts tellen standaard als 1.
+
+rss:
+  - { name: CoinDesk,      url: "https://www.coindesk.com/arc/outboundfeeds/rss/", weight: 3 }
+  - { name: Cointelegraph, url: "https://cointelegraph.com/rss",                  weight: 2 }
+  - { name: Decrypt,       url: "https://decrypt.co/feed",                         weight: 2 }
+  - { name: The Block,     url: "https://www.theblock.co/rss.xml",                weight: 3 }
+
+reddit:
+  - { subreddit: CryptoCurrency,    weight: 1 }
+  - { subreddit: CryptoMarkets,     weight: 1 }
+  - { subreddit: Bitcoin,           weight: 1 }
+  - { subreddit: ethtrader,         weight: 1 }
+  - { subreddit: solana,            weight: 1 }
+  - { subreddit: SatoshiStreetBets, weight: 0.5, meme: true }
+
+# Bluesky-accounts die zwaarder wegen. Vul zelf aan met handles die je vertrouwt,
+# bv. - { handle: "naam.bsky.social", weight: 3, note: "analist" }
+bluesky: []
+
+# Publieke Telegram-kanalen (optioneel, vereist TELEGRAM_API_ID in .env).
+telegram: []

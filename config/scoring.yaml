@@ -1,0 +1,12 @@
+# Scoringsmodel (wordt in fase 4 volledig uitgewerkt).
+# De eindscore loopt van -100 (zeer negatief) tot +100 (zeer positief).
+
+thresholds:
+  buy: 35            # score ≥ 35 én voldoende betrouwbaarheid → KOPEN OVERWEGEN
+  avoid: -25         # score ≤ -25 → VERMIJDEN; daartussen → WACHTEN
+  minConfidence: 0.45  # onder deze betrouwbaarheid nooit KOPEN OVERWEGEN
+
+# Startgewicht voor een nieuwe agent zonder eigen defaultWeight.
+newAgentWeight: 0.2
+# Maximaal gewicht dat je (of de leer-job) aan één agent kan geven.
+maxAgentWeight: 3

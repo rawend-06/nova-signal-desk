@@ -1,0 +1,9 @@
+# Litestream: repliceert data/nova.db doorlopend naar /replica
+# (= LITESTREAM_REPLICA_PATH op de host, liefst een andere schijf).
+dbs:
+  - path: /data/nova.db
+    replicas:
+      - type: file
+        path: /replica/nova.db
+        retention: 72h
+        snapshot-interval: 24h

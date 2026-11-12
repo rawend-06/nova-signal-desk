@@ -1,0 +1,30 @@
+{
+  "name": "nova-signal-desk",
+  "version": "0.1.0",
+  "description": "Self-hosted crypto-signaal-agent met 5 AI-personas (Nova, Radar, Trendline, Pulse, Sentinel). Alleen signalen, nooit trading.",
+  "private": true,
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test \"test/**/*.test.js\"",
+    "user:create": "node scripts/create-user.js",
+    "audit": "npm audit --omit=dev"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "better-sqlite3": "^13.1.1",
+    "croner": "^11.0.0",
+    "express": "^5.3.0",
+    "helmet": "^8.3.0",
+    "htm": "^3.1.1",
+    "preact": "^11.2.0",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  }
+}

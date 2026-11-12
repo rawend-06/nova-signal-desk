@@ -1,0 +1,45 @@
+# Munten die Nova volgt. Zelf aan te passen; herstart de app na een wijziging.
+#
+#   symbol:      ticker in hoofdletters (uniek)
+#   name:        volledige naam
+#   coingeckoId: id op CoinGecko (zie de URL: coingecko.com/en/coins/<id>)
+#   binance:     handelspaar op Binance voor candles, of null als de munt daar niet
+#                (op spot) staat → dan wordt CoinGecko OHLC als fallback gebruikt
+#   meme:        true voor meme coins (hoger risico, aparte filters)
+#
+# Stablecoins (USDT, USDC, ...) staan er bewust niet in: daar is geen signaal zinvol.
+# Let op: de Binance-paren worden in fase 1 automatisch gecontroleerd; een paar dat
+# niet bestaat valt terug op CoinGecko.
+
+quote: USDT
+
+coins:
+  # ── Top op marktkapitalisatie ──
+  - { symbol: BTC,  name: Bitcoin,        coingeckoId: bitcoin,           binance: BTCUSDT }
+  - { symbol: ETH,  name: Ethereum,       coingeckoId: ethereum,          binance: ETHUSDT }
+  - { symbol: XRP,  name: XRP,            coingeckoId: ripple,            binance: XRPUSDT }
+  - { symbol: BNB,  name: BNB,            coingeckoId: binancecoin,       binance: BNBUSDT }
+  - { symbol: SOL,  name: Solana,         coingeckoId: solana,            binance: SOLUSDT }
+  - { symbol: TRX,  name: TRON,           coingeckoId: tron,              binance: TRXUSDT }
+  - { symbol: ADA,  name: Cardano,        coingeckoId: cardano,           binance: ADAUSDT }
+  - { symbol: HYPE, name: Hyperliquid,    coingeckoId: hyperliquid,       binance: null }
+  - { symbol: LINK, name: Chainlink,      coingeckoId: chainlink,         binance: LINKUSDT }
+  - { symbol: XLM,  name: Stellar,        coingeckoId: stellar,           binance: XLMUSDT }
+  - { symbol: BCH,  name: Bitcoin Cash,   coingeckoId: bitcoin-cash,      binance: BCHUSDT }
+  - { symbol: AVAX, name: Avalanche,      coingeckoId: avalanche-2,       binance: AVAXUSDT }
+  - { symbol: SUI,  name: Sui,            coingeckoId: sui,               binance: SUIUSDT }
+  - { symbol: LTC,  name: Litecoin,       coingeckoId: litecoin,          binance: LTCUSDT }
+  - { symbol: HBAR, name: Hedera,         coingeckoId: hedera-hashgraph,  binance: HBARUSDT }
+  - { symbol: TON,  name: Toncoin,        coingeckoId: the-open-network,  binance: TONUSDT }
+
+  # ── Populaire meme coins ──
+  - { symbol: DOGE,     name: Dogecoin,       coingeckoId: dogecoin,        binance: DOGEUSDT,  meme: true }
+  - { symbol: SHIB,     name: Shiba Inu,      coingeckoId: shiba-inu,       binance: SHIBUSDT,  meme: true }
+  - { symbol: PEPE,     name: Pepe,           coingeckoId: pepe,            binance: PEPEUSDT,  meme: true }
+  - { symbol: BONK,     name: Bonk,           coingeckoId: bonk,            binance: BONKUSDT,  meme: true }
+  - { symbol: WIF,      name: dogwifhat,      coingeckoId: dogwifcoin,      binance: WIFUSDT,   meme: true }
+  - { symbol: FLOKI,    name: Floki,          coingeckoId: floki,           binance: FLOKIUSDT, meme: true }
+  - { symbol: TRUMP,    name: Official Trump, coingeckoId: official-trump,  binance: TRUMPUSDT, meme: true }
+  - { symbol: PENGU,    name: Pudgy Penguins, coingeckoId: pudgy-penguins,  binance: PENGUUSDT, meme: true }
+  - { symbol: FARTCOIN, name: Fartcoin,       coingeckoId: fartcoin,        binance: null,      meme: true }
+  - { symbol: SPX,      name: SPX6900,        coingeckoId: spx6900,         binance: null,      meme: true }
