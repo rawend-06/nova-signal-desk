@@ -9,6 +9,9 @@ import { createMarketRepo } from './db/repos/market.js';
 import { createPulseRepo } from './db/repos/pulse.js';
 import { createSignalsRepo, createReportsRepo } from './db/repos/signals.js';
 import { createOutcomesRepo } from './db/repos/outcomes.js';
+import { createChatRepo } from './db/repos/chat.js';
+import { createChatContext } from './chat/context.js';
+import { createChat } from './chat/chat.js';
 import { createOutcomeChecker } from './core/outcomeChecker.js';
 import { createReporter } from './core/reporter.js';
 import { createSources } from './sources/index.js';
@@ -77,6 +80,15 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     maxWeight: config.scoring.maxAgentWeight,
   });
   const scheduler = createScheduler({ timezone: env.TZ, heartbeatsRepo, log: log.child('planner') });
+  const chatRepo = createChatRepo(db);
+  const chat = createChat({
+    ollama,
+    aiQueue,
+    chatRepo,
+    log: log.child('chat'),
+    timeoutMs: env.AI_TASK_TIMEOUT_MS,
+    context: createChatContext({ config, signalsRepo, reportsRepo, marketRepo, runsRepo, candlesRepo, outcomesRepo, nova, reporter }),
+  });
 
   return {
     env,
@@ -105,5 +117,7 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     nova,
     scheduler,
     ollama,
+    chatRepo,
+    chat,
   };
 }

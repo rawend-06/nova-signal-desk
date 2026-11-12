@@ -62,5 +62,5 @@ export function createOllamaClient({ baseUrl, model, visionModel, fetchImpl = fe
     return { content, durationMs: Date.now() - started, model: m };
   }
 
-  return { status, chat, model };
+  return { status, chat, model, visionModel };
 }

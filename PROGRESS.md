@@ -3,8 +3,8 @@
 > Lees dit bestand eerst bij elke nieuwe sessie. Volledige opdracht: `NOVA_PROMPT_NIEUW.md`.
 
 ## Status
-- **Fase 0 t/m 5 zijn klaar** (2026-11-12). Volgende: fase 6 — UI (wacht op go).
-- Tests: `npm test` → 163/163 groen (o.a. Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`, uitkomsten, trefkans vs. toeval, checker, backtest).
+- **Fase 0 t/m 6 zijn klaar** (2026-11-12). Volgende: fase 7 — automatisatie & meldingen (wacht op go).
+- Tests: `npm test` → 178/178 groen (o.a. Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`, uitkomsten, trefkans vs. toeval, checker, backtest, overzicht, muntdetail + grafiekdata, agent-paneel, chat).
 
 ## Afgerond
 - [x] Voorstel structuur, database-schema en faseplan (akkoord gekregen).
@@ -20,6 +20,15 @@
   - UI (PWA-shell, Preact+htm zonder build): login, Dashboard (laatste ronde, ontbrekende agents, "Nu vernieuwen"), Agents-pagina (aan/uit, gewicht, laatst gedraaid, duur, fouten, laadfouten), Systeem-pagina (RAM, schijf, Ollama, AI-wachtrij, taken 🟢🟠🔴); disclaimer op elke pagina; mobiel getest (375 px)
   - Docker: multi-stage `Dockerfile` (non-root, healthcheck), `docker-compose.yml` (app op 127.0.0.1, read-only fs; ollama zonder poorten met 6g/3 cpus + NUM_PARALLEL=1/MAX_LOADED_MODELS=1/KEEP_ALIVE=5m; litestream-sidecar), `docker/litestream.yml`
   - README: installatie, Caddy, beveiligingscontroles (Ollama-poort), audit, Litestream-herstel, "Zelf een agent maken"
+
+- [x] **Fase 6 — UI**
+  - **Dashboard:** overzichtstabel van alle gevolgde munten (`GET /api/overview`, één aanroep): advies, score, betrouwbaarheid, risico, prijs, 24u-verandering en sentiment-pijl (↑ ≥ +15, ↓ ≤ −15, → ertussen, — bij te weinig berichten). Sorteren op elke kolom; filters (advies, meme coins, grote munten, positief sentiment) + zoeken; munten zonder signaal staan er ook (zonder verzonnen advies). Bovenaan hoe oud signalen/koersen/sentiment zijn; de Markt-kaart toont per bron wanneer ze laatst lukte (de oude prijzentabel is vervangen door het overzicht)
+  - **Muntdetail** `#/munt/BTC` (`GET /api/coins/:coin` en `/:coin/chart?tf=1h|4h|1d`): grafiek met TradingView `lightweight-charts` (gratis, vaste versie 4.2.3, lokaal geserveerd via `/vendor`), EMA20/50/200 (server-side met onze eigen indicatoren), steun/weerstand en pijlen alleen waar het advies **veranderde** (WACHTEN toont geen pijl); daaronder signaal + uitleg van Nova, indicatoren (1d), sentiment-feed met bron en link (enkel http(s)), events, bijdrage per agent, eerdere signalen en per bron "laatst bijgewerkt"
+  - **Agent-paneel** (`GET /api/agents/panel`, op de Agents-pagina): Nova + elke agent met wat hij nu doet (bezig / wacht / uit / laatste run mislukt) en een conclusie uit zijn laatste resultaten (aantal munten, gem. score en betrouwbaarheid, meest positief/negatief, waarschuwingen), samengesteld in code zonder AI
+  - **Chat met Nova** (`/api/chat`, tab 💬): vraag → de code zoekt de gegevens bij de vraag (genoemde munten ook in kleine letters, overzicht, track record, agents, markt) → vaste JSON naar Ollama → antwoord (voorrang op rapporten in de AI-wachtrij). Antwoord loopt op de achtergrond (`pending` → `done`, pagina pollt), dus een trage CPU houdt geen HTTP-verzoek open en herladen verliest niets; één vraag tegelijk (409). Zelfde cijfercontrole als bij rapporten: getallen die niet in de gegevens of de vraag staan krijgen een waarschuwing. Ollama uit of fout → antwoord uit de gegevens zelf, met de reden. Bij VERMIJDEN gaan geen instap/stop/doelen mee. Berichten van Reddit/RSS (niet-vertrouwd) gaan nooit naar het model
+  - **Foto van een grafiek**: PNG/JPEG/WebP ≤ 4 MB, in de browser verkleind tot 1280 px, server controleert type én magic bytes, gaat naar `OLLAMA_VISION_MODEL`, wordt **niet bewaard**; antwoord is gemarkeerd als indruk met niet-gecontroleerde cijfers. Alleen `/api/chat` mag een grote body (6 MB, en enkel mét cookie); de rest blijft 100 kB
+  - Migratie `007_chat.sql` (`chat_messages`, bewaard 90 dagen, "Gesprek wissen"); een herstart sluit onderbroken antwoorden af. Service worker-cache → `nova-shell-v2`
+  - Disclaimer "Geen financieel advies. Jij beslist." stond al op elke pagina; blijft. Mobiel (375 px) en desktop bekeken in de browser met nepdata; README-sectie "De app gebruiken"
 
 - [x] **Fase 5 — Accuraatheid meten**
   - Migratie `006_outcomes.sql`: `signal_outcomes` (per signaal × horizon: begin-/eindkoers, rendement, max. stijging/daling, stop/doel eerst geraakt, status `ok`/`no_data`) en `backtests`. "Raak" wordt bewust niet opgeslagen maar berekend uit de config, zodat een aangepaste definitie ook voor oude uitkomsten geldt. Signalen blijven bewaard (geen opschoning)
@@ -65,7 +74,7 @@
   - Fallback-candles (zonder volume, ±48 1h / ±180 4h / ±30 1d) zijn te weinig voor EMA200 en deels voor Trendline (min. 60): die munten krijgen dan een waarschuwing of geen technische score
 
 ## Nog te doen
-- [ ] Fase 6 t/m 14 + B (back-ups)
+- [ ] Fase 7 t/m 14 + B (back-ups)
 
 ## Openstaand / niet geverifieerd
 - **Afwijkingen van de opdracht in fase 3 (graag bevestigen):**
@@ -93,6 +102,16 @@
 - Trefkans-toets gaat uit van onafhankelijke signalen; in werkelijkheid bewegen munten samen. "Beter dan toeval" is dus een indicatie, geen bewijs (staat zo ook op de pagina).
 - Uitkomsten van munten met enkel CoinGecko-fallback-candles (±48 1u-candles, geen volume) kunnen vaker `no_data` worden; ze bouwen vanzelf op omdat Radar de candles bewaart.
 - Pas gemeten uitkomsten zijn er 24 u na het eerste signaal; 7-daagse uitkomsten pas na een week. Tot dan toont de pagina "te weinig data" (bedoeld gedrag).
+
+- **Fase 6 — afwijkingen en wat niet geverifieerd is:**
+  - **Chat gebruikt geen "tool calling" van het model** (de opdracht noemt tool/functie-aanroepen naar de eigen API): de code kiest zelf de gegevens en geeft ze mee. Reden: kleine modellen (3–4B) zijn daar onbetrouwbaar in (staat ook in de eerste plan-tabel). Gevolg: de herkenning werkt op woorden (muntnamen/tickers, "markt", "track record", "agents"); een vraag die daar niet in past krijgt enkel het overzicht + markt. Bij een echt model kan dit bijgesteld worden
+  - **Chat en vision zijn niet tegen een echte Ollama getest** (Ollama staat niet op de dev-pc): getest met een nep-Ollama (antwoorden, verzonnen cijfers, fouten, afbeelding → vision-model). Onbekend: kwaliteit van het Nederlands van `gemma3:4b`, duur per antwoord op CPU, of de cijfercontrole vaak (onterecht) waarschuwt, en of `gemma3:4b` een grafiek bruikbaar beschrijft. Een foto-indruk van een 4B-model is zwak; behandel dat als gokje, niet als analyse
+  - **Grafiek alleen met nepdata bekeken** (willekeurige koersen, geen echte signalen). Zichtbaar geverifieerd: candles, EMA's, steun/weerstand, tijdframes, logo, mobiel. De signaalpijlen zijn enkel in een test op de API-data gecontroleerd (juiste candle, enkel adviesveranderingen), niet visueel
+  - Radar bewaart 300 candles per timeframe; de grafiek toont de laatste 200, dus EMA200 is er enkel over het laatste deel (bij 1d: ±100 candles). Meer geschiedenis ophalen is een Radar-aanpassing (niet gedaan)
+  - `lightweight-charts` zet zelf een `<style>` voor zijn TradingView-logo; onze strikte CSP (geen `unsafe-inline`) blokkeert dat (1 melding in de console). De logo-opmaak staat daarom in `app.css`. Bewust niet de CSP verruimd. Versie 4.2.3 vastgepind (5.x bestaat; niet nodig)
+  - Overzichtstabel en muntpagina zijn niet getest met 26 echte munten en een lange Nova-ronde; sorteer-/filterstatus wordt niet onthouden na verversen
+  - "Nu bezig"-status in het agent-paneel komt uit de huidige Nova-ronde; losse planner-runs (bv. Radar elke 15 min) worden pas zichtbaar via "laatste run"
+  - Chatlimiet: enkel "één tegelijk" en de algemene API-limiet (300/min). Als de app ooit buiten je eigen login bereikbaar wordt, voeg een aparte chatlimiet toe
 
 ## Notities voor volgende sessie
 - Trendline-scoring (gewichten in `FACTOR_WEIGHTS`, `TF_WEIGHTS` in `technical.js`) is een eerste inschatting, nog niet gebacktest; fase 5 en 8 stellen dat bij. RSI oversold/overbought telt bewust mild mee (max ±0,5) zodat de trend domineert.

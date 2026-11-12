@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, html, fmtAgo, fmtDateTime, fmtDuration, StatusBadge } from '../lib.js';
-import { SignalsCard, ReportCard } from '../components/signals.js';
+import { ReportCard } from '../components/signals.js';
+import { OverviewTable } from '../components/overview.js';
 
 export function DashboardPage() {
   const [data, setData] = useState(null);
@@ -17,7 +18,8 @@ export function DashboardPage() {
       const market = await api('/market').catch(() => null);
       const pulse = await api('/pulse').catch(() => null);
       const signals = await api('/signals').catch(() => null);
-      setData({ runs, detail, market, pulse, signals });
+      const overview = await api('/overview').catch(() => null);
+      setData({ runs, detail, market, pulse, signals, overview });
       // Schrijft Nova nog aan het rapport? Dan over een paar seconden opnieuw kijken.
       clearTimeout(reportPoll.current);
       if (signals?.reporter?.running || signals?.reporter?.queued) reportPoll.current = setTimeout(load, 5000);
@@ -60,8 +62,6 @@ export function DashboardPage() {
   const market = data?.market;
   const pulse = data?.pulse;
   const g = market?.global;
-  const fmtPrice = (p) => (p >= 100 ? p.toFixed(0) : p >= 1 ? p.toFixed(2) : p.toPrecision(3));
-  const fmtPct = (v) => (v == null ? '—' : `${v > 0 ? '+' : ''}${v.toFixed(1)}%`);
   const tone = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
 
   return html`
@@ -72,7 +72,7 @@ export function DashboardPage() {
       </button>
     </section>
     ${error && html`<p class="error">${error}</p>`}
-    <${SignalsCard} data=${data ? (data.signals ?? { signals: [] }) : null} />
+    <${OverviewTable} data=${data ? (data.overview ?? { coins: [], thresholds: {}, sources: [] }) : null} />
     <${ReportCard} data=${data?.signals} />
 
     <section class="card">
@@ -109,7 +109,7 @@ export function DashboardPage() {
     </section>
 
     <section class="card">
-      <h2>Markt</h2>
+      <h2>Markt en bronnen</h2>
       ${!market || market.coins.length === 0
         ? html`<p class="muted">Nog geen marktdata. Radar haalt die op bij de eerstvolgende ronde (of klik op “Nu vernieuwen”).</p>`
         : html`
@@ -121,21 +121,6 @@ export function DashboardPage() {
               <dt>EUR/USD</dt>
               <dd>${g?.eurPerUsd != null ? `1 USD = ${g.eurPerUsd.toFixed(4)} EUR` : '—'}</dd>
             </dl>
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>Munt</th><th>Prijs (USD)</th><th>24u</th><th>7d</th></tr></thead>
-                <tbody>
-                  ${market.coins.map(
-                    (c) => html`<tr>
-                      <td><strong>${c.coin}</strong></td>
-                      <td>${fmtPrice(c.price)}</td>
-                      <td class=${tone(c.change24hPct)}>${fmtPct(c.change24hPct)}</td>
-                      <td class=${tone(c.change7dPct)}>${fmtPct(c.change7dPct)}</td>
-                    </tr>`,
-                  )}
-                </tbody>
-              </table>
-            </div>
           `}
       ${market &&
       html`<p class="muted small">

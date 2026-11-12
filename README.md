@@ -212,6 +212,22 @@ docker compose run --rm app node scripts/backtest.js --save
 Beperkingen: zonder sentiment en zonder Sentinel-risico (niet historisch beschikbaar), alleen 1d, en één periode. Pas de
 gewichten in `scoring.yaml` niet aan op één backtest: dat is aanpassen aan het verleden. Het model dat live draait ziet meer dan de backtest.
 
+## De app gebruiken (Dashboard, muntdetail, agents, chat)
+
+- **Dashboard:** één tabel met alle munten (advies, score, betrouwbaarheid, risico, prijs, 24u-verandering, sentiment-pijl).
+  Klik op een kolomkop om te sorteren; filter op advies, meme coins of grote munten, of zoek op naam. Boven de tabel staat
+  hoe oud signalen, koersen en sentiment zijn; onderaan het Dashboard staat per databron wanneer ze laatst lukte.
+- **Muntdetail** (klik op een munt): grafiek (TradingView Lightweight Charts, lokaal meegeleverd) met EMA20/50/200,
+  steun/weerstand en pijlen waar het advies veranderde (1 uur, 4 uur, 1 dag); daaronder het signaal met uitleg, de
+  indicatoren, de laatste berichten met bron, wat elke agent vindt en wanneer elke bron laatst bijgewerkt is.
+- **Agents:** per persoon wat hij nu doet en wat hij concludeert (uit zijn laatste resultaten, zonder AI), met de aan/uit-schakelaar en het gewicht.
+- **Chat:** vragen aan Nova over de gegevens in de app. De code zoekt zelf de relevante gegevens bij je vraag (genoemde munten,
+  markt/overzicht, track record, agents) en geeft die als vaste JSON aan Ollama; het antwoord wordt gecontroleerd op getallen die
+  niet in die gegevens staan (die krijgen een waarschuwing). Zo hangt het niet af van het "tool calling" van een klein model.
+  Ollama uit? Dan krijg je de ruwe gegevens bij je vraag. Je kunt een foto van een grafiek toevoegen (PNG/JPEG/WebP, max. 4 MB,
+  wordt in je browser verkleind); die gaat naar `OLLAMA_VISION_MODEL`, wordt niet bewaard en het antwoord is een indruk, geen analyse.
+  Berichten van externe bronnen (Reddit, RSS) gaan nooit naar het model. Gesprekken blijven 90 dagen in je eigen database; "Gesprek wissen" verwijdert ze meteen.
+
 ## Zelf een agent maken
 
 Elke agent is **één bestand** in `src/agents/`. Nova laadt automatisch elk `.js`-bestand in die map
@@ -304,8 +320,9 @@ src/
   accuracy/, backtest/            uitkomsten meten, trefkans vs. toeval, backtest-engine
   scoring/                        signaal-engine (engine.js), niveaus (tradeLevels.js), basisscore (aggregate.js)
   llm/                            Ollama-client
+  chat/                           chat met Nova: gegevens bij de vraag zoeken (context.js) en antwoord schrijven (chat.js)
   routes/                         API-routes
-public/                           PWA zonder build-stap (Preact + htm)
+public/                           PWA zonder build-stap (Preact + htm + lightweight-charts)
 config/                           coins.yaml, accounts.yaml, scoring.yaml — zelf aan te passen
 scripts/                          create-user.js, backtest.js
 test/                             node:test

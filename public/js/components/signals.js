@@ -1,17 +1,17 @@
-// Signalen per munt (advies, score, betrouwbaarheid, risico, niveaus) en het rapport van Nova.
+// Onderdelen rond signalen: adviesbadge, details van één signaal (voor/tegen, niveaus, waarom) en het rapport van Nova.
 import { html, fmtAgo } from '../lib.js';
 
 const ADVICE_CLASS = { 'KOPEN OVERWEGEN': 'badge-good', WACHTEN: 'badge-muted', VERMIJDEN: 'badge-bad' };
-const SOURCE_LABEL = { ai: 'geschreven door Nova (AI)', template: 'automatische tekst', cache: 'hergebruikt (score nauwelijks veranderd)' };
+export const SOURCE_LABEL = { ai: 'geschreven door Nova (AI)', template: 'automatische tekst', cache: 'hergebruikt (score nauwelijks veranderd)' };
 
 const nl = (v) => (v == null ? '—' : Number(v).toLocaleString('nl-BE', { maximumSignificantDigits: 5 }));
-const num = (v) => (v == null ? '—' : `${v > 0 ? '+' : ''}${Number(v).toLocaleString('nl-BE', { maximumFractionDigits: 1 })}`);
-const pct = (v) => (v == null ? '—' : `${Math.round(v * 100)}%`);
-const riskWord = (r) => (r == null ? 'onbekend' : r >= 0.7 ? 'hoog' : r >= 0.4 ? 'middel' : 'laag');
-const riskClass = (r) => (r == null ? '' : r >= 0.7 ? 'neg' : r >= 0.4 ? 'warn-text' : 'pos');
+export const num = (v) => (v == null ? '—' : `${v > 0 ? '+' : ''}${Number(v).toLocaleString('nl-BE', { maximumFractionDigits: 1 })}`);
+export const pct = (v) => (v == null ? '—' : `${Math.round(v * 100)}%`);
+export const riskWord = (r) => (r == null ? 'onbekend' : r >= 0.7 ? 'hoog' : r >= 0.4 ? 'middel' : 'laag');
+export const riskClass = (r) => (r == null ? '' : r >= 0.7 ? 'neg' : r >= 0.4 ? 'warn-text' : 'pos');
 
 export function AdviceBadge({ advice }) {
-  return html`<span class="badge ${ADVICE_CLASS[advice] ?? 'badge-muted'}">${advice}</span>`;
+  return html`<span class="badge ${ADVICE_CLASS[advice] ?? 'badge-muted'}">${advice ?? 'geen signaal'}</span>`;
 }
 
 function Levels({ s }) {
@@ -35,48 +35,24 @@ function Levels({ s }) {
   </dl>`;
 }
 
-function CoinSignal({ s, report }) {
-  return html`<details class="signal">
-    <summary>
-      <strong class="sym">${s.coin}</strong>
-      <${AdviceBadge} advice=${s.advice} />
-      <span class=${s.score > 0 ? 'pos' : s.score < 0 ? 'neg' : ''}>${num(s.score)}</span>
-      <span class="muted small">betr. ${s.confidenceLevel} ${pct(s.confidence)}</span>
-      <span class="small ${riskClass(s.risk)}">risico ${riskWord(s.risk)}</span>
-    </summary>
-    <div class="signal-body">
-      ${report && html`<p>${report.text.uitleg}</p><p class="muted small">${SOURCE_LABEL[report.source] ?? report.source}</p>`}
-      <div class="two-col">
-        <div>
-          <h4>Voor</h4>
-          ${s.pros.length ? html`<ul>${s.pros.map((p) => html`<li>${p}</li>`)}</ul>` : html`<p class="muted small">—</p>`}
-        </div>
-        <div>
-          <h4>Tegen</h4>
-          ${s.cons.length ? html`<ul>${s.cons.map((p) => html`<li>${p}</li>`)}</ul>` : html`<p class="muted small">—</p>`}
-        </div>
+/** Alles over één signaal: uitleg van Nova, voor/tegen, niveaus, waarschuwingen en "waarom dit advies". */
+export function SignalBody({ s, report }) {
+  return html`<div class="signal-body">
+    ${report && html`<p>${report.text.uitleg}</p><p class="muted small">${SOURCE_LABEL[report.source] ?? report.source}</p>`}
+    <div class="two-col">
+      <div>
+        <h4>Voor</h4>
+        ${s.pros.length ? html`<ul>${s.pros.map((p) => html`<li>${p}</li>`)}</ul>` : html`<p class="muted small">—</p>`}
       </div>
-      <${Levels} s=${s} />
-      ${s.warnings.length > 0 && html`<ul class="small warn-list">${s.warnings.map((w) => html`<li>⚠️ ${w}</li>`)}</ul>`}
-      <p class="muted small">${`Waarom dit advies: ${s.why.join(' ')} Bijdragen: ${s.contributors.map((c) => `${c.agent} ${num(c.score)} (betr. ${pct(c.confidence)}, gewicht ${c.weight})`).join(' · ')}.`}</p>
+      <div>
+        <h4>Tegen</h4>
+        ${s.cons.length ? html`<ul>${s.cons.map((p) => html`<li>${p}</li>`)}</ul>` : html`<p class="muted small">—</p>`}
+      </div>
     </div>
-  </details>`;
-}
-
-export function SignalsCard({ data }) {
-  if (!data) return html`<section class="card"><h2>Signalen</h2><p class="muted">Laden…</p></section>`;
-  if (!data.signals.length)
-    return html`<section class="card">
-      <h2>Signalen</h2>
-      <p class="muted">Nog geen signalen. Die komen uit een volledige analyse-ronde (elke 3 uur of via “Nu vernieuwen”).</p>
-    </section>`;
-  const order = { 'KOPEN OVERWEGEN': 0, VERMIJDEN: 1, WACHTEN: 2 };
-  const sorted = [...data.signals].sort((a, b) => order[a.advice] - order[b.advice] || Math.abs(b.score) - Math.abs(a.score));
-  return html`<section class="card">
-    <h2>Signalen</h2>
-    <p class="muted small">${`Ronde ${data.runId} · ${fmtAgo(data.signals[0].ts)} · KOPEN OVERWEGEN vanaf score ${data.thresholds.buy}, VERMIJDEN vanaf ${data.thresholds.avoid}. Tik op een munt voor details.`}</p>
-    <div class="signal-list">${sorted.map((s) => html`<${CoinSignal} key=${s.coin} s=${s} report=${data.coinReports[s.coin]} />`)}</div>
-  </section>`;
+    <${Levels} s=${s} />
+    ${s.warnings.length > 0 && html`<ul class="small warn-list">${s.warnings.map((w) => html`<li>⚠️ ${w}</li>`)}</ul>`}
+    <p class="muted small">${`Waarom dit advies: ${s.why.join(' ')} Bijdragen: ${s.contributors.map((c) => `${c.agent} ${num(c.score)} (betr. ${pct(c.confidence)}, gewicht ${c.weight})`).join(' · ')}.`}</p>
+  </div>`;
 }
 
 export function ReportCard({ data }) {

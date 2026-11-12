@@ -77,6 +77,16 @@ export function fmtBytes(b) {
   return `${b.toFixed(i >= 3 ? 1 : 0).replace('.', ',')} ${units[i]}`;
 }
 
+export const fmtPrice = (p) => {
+  if (p == null) return '—';
+  if (p >= 100) return p.toLocaleString('nl-BE', { maximumFractionDigits: 0 });
+  if (p >= 1) return p.toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return p.toLocaleString('nl-BE', { maximumSignificantDigits: 3 });
+};
+export const fmtPct = (v) =>
+  v == null ? '—' : `${v > 0 ? '+' : ''}${v.toLocaleString('nl-BE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+export const tone = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
+
 export const STATUS_LABELS = {
   ok: { text: 'OK', tone: 'good' },
   partial: { text: 'Gedeeltelijk', tone: 'warn' },

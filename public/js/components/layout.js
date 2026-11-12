@@ -1,20 +1,21 @@
 import { html } from '../lib.js';
 
-const ICONS = { dashboard: '📊', agents: '🤖', trackrecord: '🎯', systeem: '⚙️' };
+const ICONS = { dashboard: '📊', chat: '💬', agents: '🤖', trackrecord: '🎯', systeem: '⚙️' };
 
 export function Disclaimer() {
   return html`<p class="disclaimer">⚠️ Geen financieel advies. Jij beslist.</p>`;
 }
 
 export function Layout({ route, routes, user, onLogout, children }) {
+  // Pagina's zonder eigen tab (bv. een muntdetail) horen bij een tab: die lichten we op.
+  const activeKey = routes[route]?.tab ?? route;
+  const tabs = Object.entries(routes).filter(([, r]) => !r.tab);
   return html`
     <div class="shell">
       <header class="topbar">
         <a class="brand" href="#/dashboard"><img src="/icons/icon.svg" alt="" width="28" height="28" /> Nova Signal Desk</a>
         <nav class="nav-top">
-          ${Object.entries(routes).map(
-            ([key, r]) => html`<a href=${`#/${key}`} class=${key === route ? 'active' : ''}>${r.title}</a>`,
-          )}
+          ${tabs.map(([key, r]) => html`<a href=${`#/${key}`} class=${key === activeKey ? 'active' : ''}>${r.title}</a>`)}
         </nav>
         <button class="btn btn-ghost btn-sm" onClick=${onLogout} title=${`Uitloggen (${user.username})`}>Uitloggen</button>
       </header>
@@ -23,9 +24,9 @@ export function Layout({ route, routes, user, onLogout, children }) {
         ${children}
       </main>
       <nav class="nav-bottom">
-        ${Object.entries(routes).map(
+        ${tabs.map(
           ([key, r]) =>
-            html`<a href=${`#/${key}`} class=${key === route ? 'active' : ''}
+            html`<a href=${`#/${key}`} class=${key === activeKey ? 'active' : ''}
               ><span aria-hidden="true">${ICONS[key]}</span><span>${r.title}</span></a
             >`,
         )}

@@ -11,6 +11,9 @@ import { createMarketRouter } from './routes/market.js';
 import { createPulseRouter } from './routes/pulse.js';
 import { createAccuracyRouter } from './routes/accuracy.js';
 import { createSignalsRouter } from './routes/signals.js';
+import { createOverviewRouter } from './routes/overview.js';
+import { createCoinsRouter } from './routes/coins.js';
+import { createChatRouter } from './routes/chat.js';
 import { createRunsRouter } from './routes/runs.js';
 import { createHealthHandler, createSystemRouter } from './routes/system.js';
 
@@ -23,6 +26,7 @@ const VENDOR_FILES = {
   'preact.mjs': 'preact/dist/preact.mjs',
   'hooks.mjs': 'preact/hooks/dist/hooks.mjs',
   'htm.mjs': 'htm/dist/htm.mjs',
+  'lightweight-charts.mjs': 'lightweight-charts/dist/lightweight-charts.standalone.production.mjs',
 };
 
 export function createApp(ctx) {
@@ -68,6 +72,10 @@ export function createApp(ctx) {
   // ── API ──
   const api = express.Router();
   api.use(apiRateLimit({ perMinute: 300 }));
+  // Alleen de chat mag een afbeelding meesturen (max. 4 MB, als base64 ≈ 5,4 MB); de rest blijft klein.
+  // Zonder cookie (dus niet ingelogd) blijft de gewone kleine limiet gelden.
+  const bigJson = express.json({ limit: '6mb' });
+  api.use('/chat', (req, res, next) => (req.headers.cookie ? bigJson(req, res, next) : next()));
   api.use(express.json({ limit: '100kb' }));
   api.use(sessions.middleware);
   api.use(originCheck({ publicOrigin: env.PUBLIC_ORIGIN }));
@@ -83,6 +91,9 @@ export function createApp(ctx) {
   api.use('/market', createMarketRouter(ctx));
   api.use('/pulse', createPulseRouter(ctx));
   api.use('/signals', createSignalsRouter(ctx));
+  api.use('/overview', createOverviewRouter(ctx));
+  api.use('/coins', createCoinsRouter(ctx));
+  api.use('/chat', createChatRouter(ctx));
   api.use('/accuracy', createAccuracyRouter(ctx));
   api.use('/system', createSystemRouter(ctx));
   api.use((req, res) => res.status(404).json({ error: 'Niet gevonden.' }));

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { buildAgentPanel } from '../core/agentPanel.js';
 
 const UpdateSchema = z
   .object({
@@ -9,8 +10,11 @@ const UpdateSchema = z
   .strict()
   .refine((v) => v.enabled !== undefined || v.weight !== undefined, 'Niets om te wijzigen.');
 
-export function createAgentsRouter({ nova }) {
+export function createAgentsRouter({ nova, runsRepo, signalsRepo, reporter }) {
   const router = Router();
+
+  // Agent-paneel: wat doet elke persona nu en wat concludeert hij?
+  router.get('/panel', (req, res) => res.json(buildAgentPanel({ nova, runsRepo, signalsRepo, reporter })));
 
   router.get('/', (req, res) => {
     res.json({ agents: nova.listAgents(), loadErrors: nova.loadErrors, current: nova.current() });

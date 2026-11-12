@@ -4,7 +4,7 @@
 // Woorden die ook gewoon Engels zijn (LINK, NEAR, HYPE, TRUMP, …) tellen enkel mét `$` of via hun volledige naam,
 // anders zou "click the link" of "Trump said" bij de verkeerde munt belanden.
 
-const AMBIGUOUS_TICKERS = new Set(['LINK', 'HYPE', 'NEAR', 'TRUMP', 'SUI', 'ONE', 'GAS', 'BEAM', 'SUN', 'ALL', 'CAT', 'OP', 'TON', 'WIF', 'SPX']);
+export const AMBIGUOUS_TICKERS = new Set(['LINK', 'HYPE', 'NEAR', 'TRUMP', 'SUI', 'ONE', 'GAS', 'BEAM', 'SUN', 'ALL', 'CAT', 'OP', 'TON', 'WIF', 'SPX']);
 // Namen die ook een gewoon woord of persoon zijn: enkel als cashtag of ticker, niet via de naam.
 const AMBIGUOUS_NAMES = new Set(['floki', 'pepe', 'sui', 'stellar', 'bonk', 'hedera']);
 

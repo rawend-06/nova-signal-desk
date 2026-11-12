@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { api, html, fmtAgo, fmtDateTime, fmtDuration, StatusBadge } from '../lib.js';
 
-function AgentCard({ agent, onChange }) {
+function AgentCard({ agent, panel, onChange }) {
   const [weight, setWeight] = useState(String(agent.weight));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -48,6 +48,11 @@ function AgentCard({ agent, onChange }) {
         </label>
       </header>
 
+      ${panel &&
+      html`<div class="conclusion">
+        <p class="small"><span class=${`dot ${panel.running ? 'dot-good' : panel.enabled ? 'dot-muted' : 'dot-bad'}`}></span> ${panel.activity}</p>
+        ${panel.conclusion && html`<p class="small"><strong>Conclusie:</strong> ${panel.conclusion.text}</p>`}
+      </div>`}
       <dl class="kv">
         <dt>Gewicht</dt>
         <dd>
@@ -94,14 +99,30 @@ function AgentCard({ agent, onChange }) {
   `;
 }
 
+function NovaCard({ nova }) {
+  return html`<article class="card agent nova-card">
+    <header class="agent-head">
+      <span class="agent-icon" aria-hidden="true">${nova.icon}</span>
+      <div class="agent-title">
+        <h2>Nova</h2>
+        <p class="muted small">Hoofdagent: roept de andere agents aan, combineert hun scores en schrijft het rapport.</p>
+      </div>
+    </header>
+    <p class="small"><span class=${`dot ${nova.running ? 'dot-good' : 'dot-muted'}`}></span> ${nova.activity}</p>
+    <p class="small"><strong>Conclusie:</strong> ${nova.conclusion}${nova.lastSignalTs ? ` (${fmtAgo(nova.lastSignalTs)})` : ''}</p>
+  </article>`;
+}
+
 export function AgentsPage() {
   const [data, setData] = useState(null);
+  const [panel, setPanel] = useState(null);
   const [error, setError] = useState(null);
 
   const load = () =>
-    api('/agents')
-      .then((d) => {
+    Promise.all([api('/agents'), api('/agents/panel').catch(() => null)])
+      .then(([d, p]) => {
         setData(d);
+        setPanel(p);
         setError(null);
       })
       .catch((e) => setError(e.message));
@@ -130,6 +151,7 @@ export function AgentsPage() {
     </section>`}
     ${!data
       ? html`<p class="muted">Laden…</p>`
-      : html`<div class="grid">${data.agents.map((a) => html`<${AgentCard} key=${a.name} agent=${a} onChange=${load} />`)}</div>`}
+      : html`${panel && html`<${NovaCard} nova=${panel.nova} />`}
+        <div class="grid">${data.agents.map((a) => html`<${AgentCard} key=${a.name} agent=${a} panel=${panel?.agents.find((p) => p.name === a.name)} onChange=${load} />`)}</div>`}
   `;
 }

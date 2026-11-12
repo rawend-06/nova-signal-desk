@@ -6,18 +6,23 @@ import { LoginPage } from './pages/login.js';
 import { DashboardPage } from './pages/dashboard.js';
 import { AgentsPage } from './pages/agents.js';
 import { TrackRecordPage } from './pages/trackrecord.js';
+import { CoinPage } from './pages/coin.js';
+import { ChatPage } from './pages/chat.js';
 import { SystemPage } from './pages/system.js';
 
 const ROUTES = {
   dashboard: { title: 'Dashboard', component: DashboardPage },
+  chat: { title: 'Chat', component: ChatPage },
+  munt: { title: 'Munt', component: CoinPage, tab: 'dashboard' }, // #/munt/BTC: geen eigen tab
   agents: { title: 'Agents', component: AgentsPage },
   trackrecord: { title: 'Track record', component: TrackRecordPage },
   systeem: { title: 'Systeem', component: SystemPage },
 };
 
+// '#/munt/BTC' → { name: 'munt', param: 'BTC' }
 const currentRoute = () => {
-  const name = location.hash.replace(/^#\/?/, '').split('/')[0];
-  return ROUTES[name] ? name : 'dashboard';
+  const [name, param] = location.hash.replace(/^#\/?/, '').split('/');
+  return ROUTES[name] ? { name, param: param ? decodeURIComponent(param) : null } : { name: 'dashboard', param: null };
 };
 
 function App() {
@@ -53,7 +58,7 @@ function App() {
       }}
     />`;
 
-  const Page = ROUTES[route].component;
+  const Page = ROUTES[route.name].component;
   const logout = async () => {
     try {
       await api('/auth/logout', { method: 'POST' });
@@ -62,8 +67,8 @@ function App() {
       setAuth({ state: 'out' });
     }
   };
-  return html`<${Layout} route=${route} routes=${ROUTES} user=${auth.user} onLogout=${logout}>
-    <${Page} />
+  return html`<${Layout} route=${route.name} routes=${ROUTES} user=${auth.user} onLogout=${logout}>
+    <${Page} key=${`${route.name}/${route.param}`} param=${route.param} />
   <//>`;
 }
 
