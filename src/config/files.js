@@ -81,6 +81,25 @@ const scoringFileSchema = z
         targetAtr: z.array(z.number().positive()).min(1).max(4).default([2, 3.5]), minRewardRisk: z.number().min(0).default(1.5),
       })
       .prefault({}),
+    accuracy: z
+      .object({
+        // Meetmomenten en wat "raak" betekent (zie README, sectie Accuraatheid).
+        horizons: z
+          .array(z.object({ hours: z.number().int().positive(), waitBandPct: pos(3) }))
+          .min(1)
+          .max(6)
+          .default([
+            { hours: 24, waitBandPct: 2 },
+            { hours: 72, waitBandPct: 4 },
+            { hours: 168, waitBandPct: 7 },
+          ]),
+        buyMinReturnPct: z.number().default(0.5), // KOPEN OVERWEGEN raak: koers ≥ +0,5 % na het horizon
+        avoidMaxReturnPct: z.number().default(0), // VERMIJDEN raak: koers ≤ 0 % (niet gestegen)
+        minSamples: z.number().int().min(1).default(30), // onder dit aantal geen oordeel
+        significanceZ: pos(1.64), // ~95 % (eenzijdig) om "beter/slechter dan toeval" te zeggen
+        graceHours: pos(6), // zo lang wachten op candles voordat een uitkomst "geen data" wordt
+      })
+      .prefault({}),
     report: z
       .object({
         temperature: z.number().min(0).max(2).default(0.2),

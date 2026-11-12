@@ -1,6 +1,6 @@
 import { html } from '../lib.js';
 
-const ICONS = { dashboard: '📊', agents: '🤖', systeem: '⚙️' };
+const ICONS = { dashboard: '📊', agents: '🤖', trackrecord: '🎯', systeem: '⚙️' };
 
 export function Disclaimer() {
   return html`<p class="disclaimer">⚠️ Geen financieel advies. Jij beslist.</p>`;

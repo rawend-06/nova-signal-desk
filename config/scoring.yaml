@@ -77,3 +77,20 @@ report:
   maxCoinReports: 6    # max. munten per ronde met een AI-uitleg (de rest: automatische tekst)
   cacheScoreDelta: 5   # score minder dan 5 punten veranderd + zelfde advies → oude uitleg hergebruiken
   cacheMaxAgeHours: 24
+
+# Accuraatheid meten (fase 5). Elk signaal wordt na 24 u, 72 u en 7 dagen gecontroleerd.
+# Wat telt als "raak" (rendement = koersverandering sinds het signaal, zonder kosten):
+#   KOPEN OVERWEGEN  → rendement ≥ buyMinReturnPct
+#   VERMIJDEN        → rendement ≤ avoidMaxReturnPct (de munt steeg niet)
+#   WACHTEN          → rendement binnen ± waitBandPct van dat horizon (geen duidelijke beweging)
+# Elke trefkans wordt vergeleken met "toeval": hoe vaak zou een willekeurig signaal raak zijn?
+accuracy:
+  horizons:
+    - { hours: 24,  waitBandPct: 2 }
+    - { hours: 72,  waitBandPct: 4 }
+    - { hours: 168, waitBandPct: 7 }
+  buyMinReturnPct: 0.5
+  avoidMaxReturnPct: 0
+  minSamples: 30        # onder dit aantal toont de app "te weinig data"
+  significanceZ: 1.64   # drempel (±) voor "beter/slechter dan toeval"
+  graceHours: 6         # zo lang wachten op ontbrekende candles

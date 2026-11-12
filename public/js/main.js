@@ -5,11 +5,13 @@ import { Layout } from './components/layout.js';
 import { LoginPage } from './pages/login.js';
 import { DashboardPage } from './pages/dashboard.js';
 import { AgentsPage } from './pages/agents.js';
+import { TrackRecordPage } from './pages/trackrecord.js';
 import { SystemPage } from './pages/system.js';
 
 const ROUTES = {
   dashboard: { title: 'Dashboard', component: DashboardPage },
   agents: { title: 'Agents', component: AgentsPage },
+  trackrecord: { title: 'Track record', component: TrackRecordPage },
   systeem: { title: 'Systeem', component: SystemPage },
 };
 

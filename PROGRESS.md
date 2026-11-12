@@ -3,8 +3,8 @@
 > Lees dit bestand eerst bij elke nieuwe sessie. Volledige opdracht: `NOVA_PROMPT_NIEUW.md`.
 
 ## Status
-- **Fase 0 t/m 4 zijn klaar** (2026-11-12). Volgende: fase 5 — accuraatheid meten (wacht op go).
-- Tests: `npm test` → 145/145 groen (o.a. Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`).
+- **Fase 0 t/m 5 zijn klaar** (2026-11-12). Volgende: fase 6 — UI (wacht op go).
+- Tests: `npm test` → 163/163 groen (o.a. Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`, uitkomsten, trefkans vs. toeval, checker, backtest).
 
 ## Afgerond
 - [x] Voorstel structuur, database-schema en faseplan (akkoord gekregen).
@@ -20,6 +20,15 @@
   - UI (PWA-shell, Preact+htm zonder build): login, Dashboard (laatste ronde, ontbrekende agents, "Nu vernieuwen"), Agents-pagina (aan/uit, gewicht, laatst gedraaid, duur, fouten, laadfouten), Systeem-pagina (RAM, schijf, Ollama, AI-wachtrij, taken 🟢🟠🔴); disclaimer op elke pagina; mobiel getest (375 px)
   - Docker: multi-stage `Dockerfile` (non-root, healthcheck), `docker-compose.yml` (app op 127.0.0.1, read-only fs; ollama zonder poorten met 6g/3 cpus + NUM_PARALLEL=1/MAX_LOADED_MODELS=1/KEEP_ALIVE=5m; litestream-sidecar), `docker/litestream.yml`
   - README: installatie, Caddy, beveiligingscontroles (Ollama-poort), audit, Litestream-herstel, "Zelf een agent maken"
+
+- [x] **Fase 5 — Accuraatheid meten**
+  - Migratie `006_outcomes.sql`: `signal_outcomes` (per signaal × horizon: begin-/eindkoers, rendement, max. stijging/daling, stop/doel eerst geraakt, status `ok`/`no_data`) en `backtests`. "Raak" wordt bewust niet opgeslagen maar berekend uit de config, zodat een aangepaste definitie ook voor oude uitkomsten geldt. Signalen blijven bewaard (geen opschoning)
+  - `accuracy/outcomes.js` (pure functie): koersen uit de 1u-candles (slot van de laatst gesloten candle op signaal- en meetmoment, dus geen vooruitkijken); te veel gaten (< 50 % van de candles) of geen candle binnen 2 u → `no_data`, nooit schatten; bij stop en doel in dezelfde candle telt de stop
+  - `core/outcomeChecker.js`: elk half uur (`accuracy.uitkomsten`, hartslag) 24 u / 72 u / 7 d na het signaal meten; wacht 30 min + `graceHours` (6 u) op Radar-candles voordat een uitkomst `no_data` wordt; idempotent
+  - `accuracy/stats.js`: vaste definities van "raak" in `config/scoring.yaml` → `accuracy` (KOPEN ≥ +0,5 %, VERMIJDEN ≤ 0 %, WACHTEN binnen ±2/4/7 %); trefkans per adviestype, betrouwbaarheidsniveau, soort munt (groot/meme) en munt; elk afgezet tegen de **toeval-basis** (kans dat een willekeurig signaal raak was) met een z-toets → "beter dan toeval / als toeval / slechter dan toeval / te weinig data" (min. 30 metingen); eerlijke samenvattingszin bovenaan
+  - `GET /api/accuracy` + pagina **Track record** (nieuwe tab, getest op 375 px): oordeel, uitleg "Hoe wordt dit gemeten?", tabellen per meetmoment, stop/doel-verdeling, laatst gemeten, laatste backtest
+  - `src/backtest/engine.js` + `scripts/backtest.js` (`npm run backtest`, `--coins --days --hold --fee --slippage --save --json`): echte Trendline + signaal-engine per dag op ≤ 1000 dagcandles van Binance; (1) trefkans per adviestype met dezelfde definities (deelsteekproef elke 7 dagen tegen overlap), (2) long-only strategie met fee + slippage naast kopen en houden (rendement, max. daling, tijd in markt, per munt). Resultaat opslaan met `--save`
+  - Echt getest: backtest op BTC/ETH/SOL/DOGE (2024-09 t/m 2026-11): strategie ≈ +0,5 % tegen −14,6 % voor kopen en houden, maar slechts 4 % van de tijd in de markt (in een dalende markt wint contant geld al van houden) en maar 8 koopsignalen in de steekproef → te weinig data. Enkel VERMIJDEN na 1 dag deed het beter dan toeval (66 % tegen 58 %); de rest was niet van toeval te onderscheiden. De pagina in de browser getest met nepdata (geen echte signalen beschikbaar)
 
 - [x] **Fase 4 — Sentinel (risico) & signaal-engine + rapport (Nova)**
   - `agents/sentinel.js`: risico 0–1 per munt uit 9 factoren (volatiliteit/ATR, liquiditeit, meme, BTC-trend, Fear & Greed-extremen, unlock ≤ 14 d, macro ≤ 3 d, pump & dump, extreme 24u-beweging), gecombineerd als 1 − Π(1 − gewicht × factor); ontbrekende data telt niet en verlaagt de betrouwbaarheid
@@ -56,7 +65,7 @@
   - Fallback-candles (zonder volume, ±48 1h / ±180 4h / ±30 1d) zijn te weinig voor EMA200 en deels voor Trendline (min. 60): die munten krijgen dan een waarschuwing of geen technische score
 
 ## Nog te doen
-- [ ] Fase 5 t/m 14 + B (back-ups)
+- [ ] Fase 6 t/m 14 + B (back-ups)
 
 ## Openstaand / niet geverifieerd
 - **Afwijkingen van de opdracht in fase 3 (graag bevestigen):**
@@ -78,9 +87,17 @@
 - De risico-aftrek duwt ook al negatieve scores verder omlaag (bewust voorzichtig). Als dat te streng blijkt: in fase 5 overwegen om de aftrek enkel op positieve scores toe te passen.
 - Lexicon-sentiment haalt soms een kop als "Bitcoin weakness erases September's bullish signal" bij de *voor*-redenen (netto positief woord). Bekende beperking van fase 3.
 
+- **Fase 5 — wat nog niet gedaan is:** de opdracht zegt "gebruik die resultaten om de gewichten in de config bij te stellen". Dat heb ik bewust **niet** gedaan: er zijn nog geen live uitkomsten, en de backtest (zonder sentiment/risico, 4 munten, één dalende periode, 8 koopsignalen) is te dun om gewichten op af te stellen zonder te overfitten. Eerst een paar weken live signalen verzamelen; de leer-job (fase 8) doet dit gecontroleerd (min. 30 signalen, ±10 %, walk-forward).
+- **De backtest is nog niet voor alle 26 munten gedraaid** (alleen 4 als test) en nog niet met `--save` opgeslagen. Draai `npm run backtest -- --save` op de server.
+- Het model geeft zelden KOPEN OVERWEGEN (backtest: 8 van 456 waarnemingen; live-test 1 van 26 had dat al niet). Dat is consistent met een voorzichtig model, maar het betekent dat de trefkans van KOPEN OVERWEGEN lang "te weinig data" blijft. Overweeg in fase 8 of de drempel (`buy: 35`, `minConfidence: 0.45`) te streng is; niet nu bijstellen op ruis.
+- Trefkans-toets gaat uit van onafhankelijke signalen; in werkelijkheid bewegen munten samen. "Beter dan toeval" is dus een indicatie, geen bewijs (staat zo ook op de pagina).
+- Uitkomsten van munten met enkel CoinGecko-fallback-candles (±48 1u-candles, geen volume) kunnen vaker `no_data` worden; ze bouwen vanzelf op omdat Radar de candles bewaart.
+- Pas gemeten uitkomsten zijn er 24 u na het eerste signaal; 7-daagse uitkomsten pas na een week. Tot dan toont de pagina "te weinig data" (bedoeld gedrag).
+
 ## Notities voor volgende sessie
 - Trendline-scoring (gewichten in `FACTOR_WEIGHTS`, `TF_WEIGHTS` in `technical.js`) is een eerste inschatting, nog niet gebacktest; fase 5 en 8 stellen dat bij. RSI oversold/overbought telt bewust mild mee (max ±0,5) zodat de trend domineert.
 - Starten lokaal: `DATA_DIR=<map> COOKIE_SECURE=false OLLAMA_URL=http://127.0.0.1:11434 node src/server.js`
+- Backtest: `npm run backtest -- --coins BTC,ETH --days 730` (haalt publieke Binance-data op, geen sleutel).
 - Tests gebruiken in-memory SQLite (`test/helpers.js` → `makeContext`).
 - Express 5 + zod 4 + preact 11 + croner 11 + better-sqlite3 13.
 

@@ -7,6 +7,8 @@ export function createCandlesRepo(db) {
   // Nieuwste `limit` candles, daarna omgekeerd zodat het resultaat oud → nieuw is.
   const latest = db.prepare(`SELECT open_time AS time, open, high, low, close, volume
     FROM candles WHERE coin = ? AND tf = ? ORDER BY open_time DESC LIMIT ?`);
+  const range = db.prepare(`SELECT open_time AS time, open, high, low, close, volume
+    FROM candles WHERE coin = ? AND tf = ? AND open_time >= ? AND open_time <= ? ORDER BY open_time`);
   const purge = db.prepare('DELETE FROM candles WHERE tf = ? AND open_time < ?');
   const newest = db.prepare('SELECT MAX(open_time) FROM candles WHERE coin = ? AND tf = ?').pluck();
 
@@ -22,6 +24,10 @@ export function createCandlesRepo(db) {
     /** Laatste `limit` candles, oud → nieuw. */
     get(coin, tf, limit = 300) {
       return latest.all(coin, tf, limit).reverse();
+    },
+    /** Candles met open-tijd tussen `from` en `to` (ms, inclusief), oud → nieuw. */
+    range(coin, tf, from, to) {
+      return range.all(coin, tf, from, to);
     },
     /** Verwijdert candles van dit timeframe die vóór `time` (ms) openden. */
     purgeBefore(tf, time) {

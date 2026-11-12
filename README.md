@@ -186,6 +186,32 @@ overzicht en voor maximaal `report.maxCoinReports` opvallende munten een korte u
 gecontroleerd op verzonnen cijfers en een ander advies; mislukt dat twee keer, dan verschijnt een automatische tekst.
 Is een score nauwelijks veranderd, dan wordt de vorige uitleg hergebruikt.
 
+## Accuraatheid meten (Track record en backtest)
+
+**Live track record** — elk signaal wordt bewaard (ook als de rondes later worden opgeschoond). Elk half uur controleert
+de app welke signalen 24 u, 72 u of 7 dagen oud zijn geworden en meet de koersverandering met de 1u-candles van Radar
+(slot van de laatst gesloten candle op het signaalmoment en op het meetmoment). Ontbreken er candles, dan staat
+de uitkomst als "geen data" in de teller; er wordt nooit iets geschat. De pagina **Track record** toont per meetmoment de trefkans per
+adviestype, betrouwbaarheidsniveau, soort munt en munt. "Raak" is gedefinieerd in `config/scoring.yaml` (sectie `accuracy`):
+
+- KOPEN OVERWEGEN: koers ≥ +0,5 % · VERMIJDEN: koers niet gestegen · WACHTEN: geen duidelijke beweging (±2 % / ±4 % / ±7 %).
+- Elke trefkans staat naast de **toeval-basis**: hoe vaak zou een willekeurig signaal raak zijn? In een stijgende markt is bijna
+  elke koop "raak"; alleen wat daar bovenuit komt telt. Onder 30 metingen zegt de app "te weinig data".
+- Signalen op hetzelfde moment zijn niet onafhankelijk (de hele markt beweegt mee), dus "beter dan toeval" is een ruwe indicatie.
+
+**Backtest** — laat het echte model (Trendline + signaal-engine, dezelfde code) los op tot 1000 dagen historische dagcandles
+van Binance en vergelijkt een simpele strategie (koop bij KOPEN OVERWEGEN, uit bij stop, doel, VERMIJDEN of na 7 dagen, met
+fee en slippage) met gewoon kopen en houden:
+
+```bash
+npm run backtest                                       # alle munten met een Binance-paar
+npm run backtest -- --coins BTC,ETH --days 730 --save  # --save: zichtbaar op de Track record-pagina
+docker compose run --rm app node scripts/backtest.js --save
+```
+
+Beperkingen: zonder sentiment en zonder Sentinel-risico (niet historisch beschikbaar), alleen 1d, en één periode. Pas de
+gewichten in `scoring.yaml` niet aan op één backtest: dat is aanpassen aan het verleden. Het model dat live draait ziet meer dan de backtest.
+
 ## Zelf een agent maken
 
 Elke agent is **één bestand** in `src/agents/`. Nova laadt automatisch elk `.js`-bestand in die map
@@ -275,11 +301,12 @@ src/
   auth/                           wachtwoorden, sessies, CSRF, rate limiting
   core/                           Nova (orchestrator), agent-contract/-loader, AI-wachtrij, planner
   agents/                         plug-in agents (+ _template.js)
+  accuracy/, backtest/            uitkomsten meten, trefkans vs. toeval, backtest-engine
   scoring/                        signaal-engine (engine.js), niveaus (tradeLevels.js), basisscore (aggregate.js)
   llm/                            Ollama-client
   routes/                         API-routes
 public/                           PWA zonder build-stap (Preact + htm)
 config/                           coins.yaml, accounts.yaml, scoring.yaml — zelf aan te passen
-scripts/                          create-user.js
+scripts/                          create-user.js, backtest.js
 test/                             node:test
 ```

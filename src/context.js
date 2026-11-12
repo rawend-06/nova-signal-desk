@@ -8,6 +8,8 @@ import { createCandlesRepo } from './db/repos/candles.js';
 import { createMarketRepo } from './db/repos/market.js';
 import { createPulseRepo } from './db/repos/pulse.js';
 import { createSignalsRepo, createReportsRepo } from './db/repos/signals.js';
+import { createOutcomesRepo } from './db/repos/outcomes.js';
+import { createOutcomeChecker } from './core/outcomeChecker.js';
 import { createReporter } from './core/reporter.js';
 import { createSources } from './sources/index.js';
 import { createSessionManager } from './auth/sessions.js';
@@ -29,6 +31,8 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
   const pulseRepo = createPulseRepo(db);
   const signalsRepo = createSignalsRepo(db);
   const reportsRepo = createReportsRepo(db);
+  const outcomesRepo = createOutcomesRepo(db);
+  const outcomeChecker = createOutcomeChecker({ outcomesRepo, candlesRepo, config, log: log.child('uitkomsten') });
 
   sources ??= createSources({ env, log, heartbeats: heartbeatsRepo });
   const sessions = createSessionManager({
@@ -91,6 +95,8 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     pulseRepo,
     signalsRepo,
     reportsRepo,
+    outcomesRepo,
+    outcomeChecker,
     reporter,
     sources,
     sessions,

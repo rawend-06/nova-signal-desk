@@ -43,6 +43,7 @@ async function main() {
         nova.runRound({ trigger: `planning:${agent.name}`, only: [agent.name] }),
       );
   }
+  scheduler.add('accuracy.uitkomsten', '*/30 * * * *', () => ctx.outcomeChecker.check());
   scheduler.add('onderhoud.opschonen', '17 * * * *', () => {
     const sessions = ctx.sessionsRepo.purgeExpired();
     const attempts = ctx.loginAttemptsRepo.purgeOlderThan(Date.now() - 7 * 864e5);
