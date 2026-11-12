@@ -1,6 +1,14 @@
 // Achtergrondtaken (cron, tijdzone Europe/Brussels). Elke taak schrijft een hartslag weg.
 import { Cron } from 'croner';
 
+/** Langste tijd tussen twee uitvoeringen in de komende planning (voor "is de taak te laat?"). */
+function intervalOf(job) {
+  const runs = job.nextRuns(4);
+  let max = 0;
+  for (let i = 1; i < runs.length; i++) max = Math.max(max, runs[i] - runs[i - 1]);
+  return max || null;
+}
+
 export function createScheduler({ timezone = 'Europe/Brussels', heartbeatsRepo, log }) {
   const jobs = [];
   const errors = [];
@@ -32,6 +40,7 @@ export function createScheduler({ timezone = 'Europe/Brussels', heartbeatsRepo, 
         name,
         pattern,
         nextRun: job.nextRun()?.getTime() ?? null,
+        intervalMs: intervalOf(job),
         running: job.isBusy(),
       })),
     errors: () => errors,

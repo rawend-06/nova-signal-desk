@@ -2,6 +2,65 @@ import { useEffect, useState } from 'preact/hooks';
 import { api, html, fmtAgo, fmtBytes, fmtDateTime, fmtDuration } from '../lib.js';
 
 const dot = (tone) => html`<span class=${`dot dot-${tone}`} aria-hidden="true"></span>`;
+const LEVEL = {
+  good: ['🟢', 'in orde'],
+  warn: ['🟠', 'let op'],
+  bad: ['🔴', 'probleem'],
+};
+const Level = ({ level }) => html`<span title=${LEVEL[level][1]} aria-label=${LEVEL[level][1]} role="img">${LEVEL[level][0]}</span>`;
+const KIND = { signal: 'Nieuw signaal', pump_dump: 'Pump & dump', daily: 'Dagelijkse samenvatting', monitor: 'Bewaking', test: 'Test' };
+const SENT = { sent: 'verstuurd', failed: 'mislukt', skipped: 'niet verstuurd (Telegram niet ingesteld)' };
+
+/** Meldingen via Telegram: status, testknop en wat er recent verstuurd is. */
+function Notifications() {
+  const [data, setData] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const load = () => api('/notifications').then(setData).catch((e) => setMsg({ error: e.message }));
+  useEffect(() => {
+    load();
+  }, []);
+  const test = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await api('/notifications/test', { method: 'POST', body: {} });
+      setMsg({ ok: 'Testbericht verstuurd. Kijk in Telegram.' });
+    } catch (e) {
+      setMsg({ error: e.message });
+    } finally {
+      setBusy(false);
+      load();
+    }
+  };
+  if (!data) return html`<section class="card"><h2>Meldingen</h2><p class="muted">Laden…</p></section>`;
+  return html`<section class="card">
+    <h2>Meldingen (Telegram)</h2>
+    <p class="small">
+      ${data.telegram.configured
+        ? html`${dot('good')} Telegram staat aan. Je krijgt een bericht bij een nieuw sterk signaal, een pump & dump-waarschuwing, een probleem met de app en elke ochtend om 08:00 een samenvatting.`
+        : html`${dot('warn')} Telegram is niet ingesteld. Maak een bot met @BotFather, zet <code>TELEGRAM_BOT_TOKEN</code> en <code>TELEGRAM_CHAT_ID</code> in <code>.env</code> en herstart de app. Tot dan worden meldingen alleen hieronder bewaard.`}
+    </p>
+    <p>
+      <button class="btn" onClick=${test} disabled=${busy || !data.telegram.configured}>${busy ? 'Versturen…' : 'Stuur een testbericht'}</button>
+      ${msg?.ok && html` <span class="pos small">${msg.ok}</span>`}
+      ${msg?.error && html` <span class="error small">${msg.error}</span>`}
+    </p>
+    ${data.notifications.length === 0
+      ? html`<p class="muted small">Nog geen meldingen.</p>`
+      : html`<div class="table-wrap"><table>
+          <thead><tr><th>Wanneer</th><th>Soort</th><th>Bericht</th><th>Status</th></tr></thead>
+          <tbody>${data.notifications.slice(0, 12).map(
+            (n) => html`<tr>
+              <td>${fmtDateTime(n.ts)}</td>
+              <td>${KIND[n.kind] ?? n.kind}</td>
+              <td class="small">${n.text.split('\n')[0]}</td>
+              <td class=${n.status === 'failed' ? 'neg' : ''} title=${n.error ?? ''}>${SENT[n.status]}</td>
+            </tr>`,
+          )}</tbody>
+        </table></div>`}
+  </section>`;
+}
 
 export function SystemPage() {
   const [data, setData] = useState(null);
@@ -23,11 +82,38 @@ export function SystemPage() {
 
   if (error) return html`<p class="error">${error}</p>`;
   if (!data) return html`<p class="muted">Laden…</p>`;
-  const { app, host, disk, ollama, aiQueue, jobs, heartbeats, scheduleErrors } = data;
+  const { app, host, disk, ollama, aiQueue, jobs, heartbeats, scheduleErrors, monitor } = data;
   const memUsedPct = Math.round(((host.totalMemBytes - host.freeMemBytes) / host.totalMemBytes) * 100);
+  const checks = monitor.checks;
+  const bad = checks.filter((c) => c.level === 'bad').length;
+  const warn = checks.filter((c) => c.level === 'warn').length;
 
   return html`
     <section class="page-head"><h1>Systeem</h1></section>
+
+    <section class="card">
+      <h2>Bewaking</h2>
+      <p class=${bad ? 'error' : warn ? 'warn-text' : 'pos'}>
+        ${bad ? `🔴 ${bad} probleem${bad > 1 ? 'en' : ''}` : warn ? `🟠 ${warn} om op te letten` : '🟢 Alles in orde'}
+        <span class="muted small"> · gecontroleerd ${fmtAgo(monitor.checkedAt)}</span>
+      </p>
+      <p class="muted small">
+        Elke minuut controleert de app of elke achtergrondtaak op tijd gelopen heeft, of databronnen werken, of Ollama reageert en of de schijf niet vol raakt.
+        🟠 = loopt achter of laatste poging mislukt. 🔴 = serieus probleem; daarvoor krijg je één Telegram-bericht (en één als het opgelost is).
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th></th><th>Onderdeel</th><th>Status</th></tr></thead>
+          <tbody>
+            ${checks.map((c) => html`<tr>
+              <td><${Level} level=${c.level} /></td>
+              <td>${c.label}</td>
+              <td class="small">${c.detail}</td>
+            </tr>`)}
+          </tbody>
+        </table>
+      </div>
+    </section>
 
     <div class="grid">
       <section class="card">
@@ -72,7 +158,8 @@ export function SystemPage() {
           <tbody>
             ${jobs.map((j) => {
               const hb = heartbeats.find((h) => h.task === j.name);
-              const tone = !hb ? 'muted' : hb.failCount > 0 ? (hb.failCount > 2 ? 'bad' : 'warn') : 'good';
+              const level = checks.find((c) => c.key === `task:${j.name}`)?.level;
+              const tone = level ?? (!hb ? 'muted' : 'good');
               return html`<tr>
                 <td>${dot(tone)}</td>
                 <td>${j.name}</td>
@@ -86,5 +173,7 @@ export function SystemPage() {
         </table>
       </div>
     </section>
+
+    <${Notifications} />
   `;
 }

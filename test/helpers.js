@@ -15,7 +15,7 @@ export function testEnv(overrides = {}) {
 export const fakeOllama = { status: async () => ({ up: false, model: 'x', visionModel: 'x', error: 'test' }) };
 
 /** Bouwt een volledige context met een in-memory database. */
-export function makeContext({ agents = [], env: envOverrides = {}, loadErrors = [], ollama = fakeOllama } = {}) {
+export function makeContext({ agents = [], env: envOverrides = {}, loadErrors = [], ollama = fakeOllama, telegramFetch } = {}) {
   const env = testEnv(envOverrides);
   const db = openDatabase(':memory:');
   migrate(db);
@@ -24,7 +24,7 @@ export function makeContext({ agents = [], env: envOverrides = {}, loadErrors = 
     if (!r.ok) throw new Error(`Ongeldige test-agent: ${r.errors.join(' ')}`);
     return r.agent;
   });
-  return createContext({ env, config: loadConfigFiles(), db, agents: valid, loadErrors, log: silentLogger, ollama });
+  return createContext({ env, config: loadConfigFiles(), db, agents: valid, loadErrors, log: silentLogger, ollama, telegramFetch });
 }
 
 export const agent = (name, overrides = {}) => ({

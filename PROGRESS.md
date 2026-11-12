@@ -3,8 +3,8 @@
 > Lees dit bestand eerst bij elke nieuwe sessie. Volledige opdracht: `NOVA_PROMPT_NIEUW.md`.
 
 ## Status
-- **Fase 0 t/m 6 zijn klaar** (2026-11-12). Volgende: fase 7 — automatisatie & meldingen (wacht op go).
-- Tests: `npm test` → 178/178 groen (o.a. Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`, uitkomsten, trefkans vs. toeval, checker, backtest, overzicht, muntdetail + grafiekdata, agent-paneel, chat).
+- **Fase 0 t/m 7 zijn klaar**, plus de hartslag-bewaking uit fase 14 (punt 3) (2026-11-12). Volgende: fase B (back-ups), daarna fase 8 (wacht op go).
+- Tests: `npm test` → 207/207 groen (o.a. Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`, uitkomsten, trefkans vs. toeval, checker, backtest, overzicht, muntdetail + grafiekdata, agent-paneel, chat, Telegram, meldingen, bewaking).
 
 ## Afgerond
 - [x] Voorstel structuur, database-schema en faseplan (akkoord gekregen).
@@ -20,6 +20,16 @@
   - UI (PWA-shell, Preact+htm zonder build): login, Dashboard (laatste ronde, ontbrekende agents, "Nu vernieuwen"), Agents-pagina (aan/uit, gewicht, laatst gedraaid, duur, fouten, laadfouten), Systeem-pagina (RAM, schijf, Ollama, AI-wachtrij, taken 🟢🟠🔴); disclaimer op elke pagina; mobiel getest (375 px)
   - Docker: multi-stage `Dockerfile` (non-root, healthcheck), `docker-compose.yml` (app op 127.0.0.1, read-only fs; ollama zonder poorten met 6g/3 cpus + NUM_PARALLEL=1/MAX_LOADED_MODELS=1/KEEP_ALIVE=5m; litestream-sidecar), `docker/litestream.yml`
   - README: installatie, Caddy, beveiligingscontroles (Ollama-poort), audit, Litestream-herstel, "Zelf een agent maken"
+
+- [x] **Fase 7 — Automatisatie & meldingen** + **Fase 14, punt 3 — hartslag-bewaking**
+  - **Planning:** koersen (Radar) elke 15 min, sentiment (Pulse) elke 30 min, uitkomsten elk half uur stonden er al; de volledige analyse draait nu **elk uur** (`ANALYSIS_CRON` stond op elke 3 uur), de dagelijkse samenvatting om 08:00 (`DAILY_SUMMARY_CRON`, Europe/Brussels) en de bewaking elke minuut. Het interval van elke taak komt uit zijn cron-planning (`scheduler.list()` → `intervalMs`)
+  - **Telegram** (`src/notify/telegram.js`): enkel verzenden (de app luistert nooit, dus geen commando-kanaal), platte tekst (geen opmaak die een bericht kan breken), time-out 10 s. Het token zit in de URL van de Telegram-API en wordt daarom uit **elke** foutmelding, log en API-antwoord gehaald (getest voor HTTP-fout en netwerkfout). `.env`: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, met formaatcontrole bij opstart. Zonder Telegram werkt alles door; meldingen worden dan bewaard met status "niet verstuurd" en zijn zichtbaar op de Systeem-pagina
+  - **Meldingen** (`notify/alerts.js`, tekst uit het rekenmodel, niet uit de AI; na elke volledige ronde, buiten de ronde-lock, een fout daar raakt de ronde niet): (1) nieuw sterk signaal = KOPEN OVERWEGEN terwijl het vorige signaal van die munt dat niet was, met score, betrouwbaarheid, risico, instapzone/stop/doelen, voor/tegen en waarschuwingen; cooldown 12 u per munt; (2) pump & dump-waarschuwing van Pulse, met uitdrukkelijk "geen koopsignaal", cooldown 24 u; (3) dagelijkse samenvatting: aantal per advies, beste kansen, waarschuwt als de laatste analyse > 6 u oud is, en of de app zelf in orde is; één per dag (dagsleutel in de tijdzone van de app, niet UTC)
+  - **Dedup:** tabel `notifications` (migratie `008_notifications.sql`): zelfde sleutel binnen de cooldown wordt niet nog eens gestuurd; een mislukte poging telt niet mee, zodat die opnieuw mag. Bewaard 90 dagen
+  - **Hartslag-bewaking** (`core/monitor.js`, elke minuut): taken (te laat = 🟠 vanaf 1,5× het interval of bij een mislukte laatste poging, 🔴 vanaf 2× + 10 min), databronnen (`source.*`-hartslag; 🔴 na `MONITOR_SOURCE_FAIL_MINUTES`, standaard 60), Ollama (🔴 na `MONITOR_OLLAMA_MINUTES`, standaard 5), schijf (🔴 vanaf `MONITOR_DISK_PCT` = 90 % of < 500 MB vrij, met 2 punten marge om niet heen en weer te springen), database. Per probleem **één** Telegram-melding en één "opgelost"; de toestand staat in `monitor_state`, dus een herstart geeft geen dubbele meldingen. Mislukt het versturen, dan een nieuwe poging na 5 min (niet elke minuut). Direct na een start tellen taken vanaf het opstartmoment, zodat een app die even uit was geen vals alarm geeft. Een niet meer bestaande taak laat geen toestand achter
+  - **UI:** Systeem-pagina heeft een kaart "Bewaking" (alle taken, bronnen, Ollama, schijf, database met 🟢/🟠/🔴 en uitleg) en "Meldingen (Telegram)" (status, testknop, laatste meldingen); de taakstatus gebruikt dezelfde niveaus. Service worker-cache → `nova-shell-v3`
+  - **`/health`** (publiek, bestond al): geeft nu ook `problems` (alleen het aantal) en `status: "degraded"` bij een 🔴. Blijft HTTP 200 zolang de database werkt, zodat de Docker-healthcheck de container niet herstart om bv. een Ollama-storing
+  - README: sectie "Meldingen via Telegram en bewaking" (bot maken, chat-id, tabel met drempels); `.env.example` bijgewerkt
 
 - [x] **Fase 6 — UI**
   - **Dashboard:** overzichtstabel van alle gevolgde munten (`GET /api/overview`, één aanroep): advies, score, betrouwbaarheid, risico, prijs, 24u-verandering en sentiment-pijl (↑ ≥ +15, ↓ ≤ −15, → ertussen, — bij te weinig berichten). Sorteren op elke kolom; filters (advies, meme coins, grote munten, positief sentiment) + zoeken; munten zonder signaal staan er ook (zonder verzonnen advies). Bovenaan hoe oud signalen/koersen/sentiment zijn; de Markt-kaart toont per bron wanneer ze laatst lukte (de oude prijzentabel is vervangen door het overzicht)
@@ -74,12 +84,12 @@
   - Fallback-candles (zonder volume, ±48 1h / ±180 4h / ±30 1d) zijn te weinig voor EMA200 en deels voor Trendline (min. 60): die munten krijgen dan een waarschuwing of geen technische score
 
 ## Nog te doen
-- [ ] Fase 7 t/m 14 + B (back-ups)
+- [ ] Fase B (back-ups), fase 8 t/m 13, fase 14 zonder punt 3 (paper trading, verlieslimiet, PWA + Web Push + offline)
 
 ## Openstaand / niet geverifieerd
 - **Afwijkingen van de opdracht in fase 3 (graag bevestigen):**
   - Sentiment via lexicon, **niet via Ollama** (opdracht: Ollama met lexicon als fallback). Reden: zuinige modus + de AI-wachtrij is traag; Pulse draait elke 30 min over honderden posts. Kan later als optionele verfijning bovenop de lexicon-score.
-  - **Telegram niet gebouwd** (was optioneel; GramJS is zwaar en vraagt een interactieve login). `telegram:` in `accounts.yaml` wordt genegeerd met een melding.
+  - **Telegram als bron niet gebouwd** (kanalen lezen; de Telegram-bot voor meldingen bestaat wel sinds fase 7) (was optioneel; GramJS is zwaar en vraagt een interactieve login). `telegram:` in `accounts.yaml` wordt genegeerd met een melding.
   - Bluesky via directe XRPC-calls i.p.v. `@atproto/api`, en RSS met een eigen parser i.p.v. `rss-parser`: minder dependencies, zelfde protocol/bronnen.
 - **Reddit en Bluesky zijn niet live getest** (geen sleutels beschikbaar). Alleen RSS is tegen echte servers getest; Reddit/Bluesky zijn getest met nep-antwoorden. Controleer na het invullen van de sleutels `meta.sources` op de Dashboard-kaart.
 - Mention-spikes en pump & dump hebben ≥3 dagen geschiedenis nodig; tot dan staat er "te weinig geschiedenis". Volume-controle voor pump & dump werkt niet voor munten met CoinGecko-fallback-candles (geen volume) → dan staat er expliciet "volume kon niet gecontroleerd worden".
@@ -112,6 +122,17 @@
   - Overzichtstabel en muntpagina zijn niet getest met 26 echte munten en een lange Nova-ronde; sorteer-/filterstatus wordt niet onthouden na verversen
   - "Nu bezig"-status in het agent-paneel komt uit de huidige Nova-ronde; losse planner-runs (bv. Radar elke 15 min) worden pas zichtbaar via "laatste run"
   - Chatlimiet: enkel "één tegelijk" en de algemene API-limiet (300/min). Als de app ooit buiten je eigen login bereikbaar wordt, voeg een aparte chatlimiet toe
+
+- **Fase 7 + bewaking — wat niet geverifieerd is of anders dan de opdracht:**
+  - **Telegram is niet tegen de echte Telegram-API getest** (geen bot-token beschikbaar): getest met een nep-`fetch` (juiste URL/chat/tekst, fouten, token niet in meldingen). Klik na het invullen op "Stuur een testbericht" op de Systeem-pagina
+  - De volledige analyse draait nu **elk uur** (volgens de opdracht; het was elke 3 uur). Dat is vaker rekenen en vaker Ollama (rapporten enkel voor munten waarvan het advies of de score duidelijk wijzigde). Een lege-database-ronde duurde ±78 s; de duur van een uurlijkse ronde plus rapporten op een echte server-CPU is niet gemeten. Te zwaar? Zet `ANALYSIS_CRON=0 */3 * * *` terug in `.env`
+  - **Gemiste dagelijkse samenvatting:** is de app om 08:00 uit, dan komt die dag geen samenvatting (geen inhaalmoment)
+  - Alleen **KOPEN OVERWEGEN** en pump & dump geven een melding; een omslag naar VERMIJDEN of WACHTEN niet (bewust: weinig ruis). Voor posities komen de meldingen in fase 10
+  - **De bewaking kan zichzelf niet controleren.** Ligt de hele app plat, dan komt er geen Telegram-bericht: laat een externe ping (bv. UptimeRobot) `/health` bewaken (staat in de README)
+  - Een taak die door de ronde-lock wordt overgeslagen schrijft geen hartslag; pas na 2× het interval + 10 min wordt dat een probleem (Radar elke 15 min: na 40 min)
+  - Bronnen verschijnen pas in de bewaking nadat ze één keer zijn aangeroepen (bv. Reddit zonder sleutels staat er dus niet in). Een bron die lang niet meer wordt aangeroepen blijft "groen" met "laatst gelukt: x geleden"
+  - Meldingen alleen bij jou (één chat-id), geen meldingsvoorkeuren per soort in de UI (alleen via `.env`/code); Web Push komt in fase 14
+  - Systeem-pagina bekeken in de browser met nepdata (🟠 voor bron en Ollama, meldingenlijst, testknop uitgeschakeld zonder Telegram); 🔴-weergave alleen via tests
 
 ## Notities voor volgende sessie
 - Trendline-scoring (gewichten in `FACTOR_WEIGHTS`, `TF_WEIGHTS` in `technical.js`) is een eerste inschatting, nog niet gebacktest; fase 5 en 8 stellen dat bij. RSI oversold/overbought telt bewust mild mee (max ±0,5) zodat de trend domineert.

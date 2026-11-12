@@ -228,6 +228,37 @@ gewichten in `scoring.yaml` niet aan op één backtest: dat is aanpassen aan het
   wordt in je browser verkleind); die gaat naar `OLLAMA_VISION_MODEL`, wordt niet bewaard en het antwoord is een indruk, geen analyse.
   Berichten van externe bronnen (Reddit, RSS) gaan nooit naar het model. Gesprekken blijven 90 dagen in je eigen database; "Gesprek wissen" verwijdert ze meteen.
 
+## Meldingen via Telegram en bewaking
+
+De app kan je een Telegram-bericht sturen bij: een **nieuw sterk signaal** (KOPEN OVERWEGEN dat het vorige keer niet was),
+een **pump & dump-waarschuwing**, een **probleem met de app zelf** (en één bericht als het opgelost is) en elke ochtend om
+**08:00** (Europe/Brussels) een **samenvatting**. De app stuurt alleen berichten; ze luistert nooit naar Telegram, dus er is geen
+commando-kanaal dat misbruikt kan worden. De tekst komt uit het rekenmodel, niet uit de AI.
+
+Instellen (optioneel, gratis):
+
+1. Open Telegram, praat met **@BotFather**, stuur `/newbot` en kopieer het token.
+2. Stuur je nieuwe bot een bericht (bv. "hallo"), open `https://api.telegram.org/bot<TOKEN>/getUpdates` in je browser en lees `"chat":{"id":…}`.
+   Doe dat op je eigen toestel en deel het token met niemand.
+3. Zet in `.env`: `TELEGRAM_BOT_TOKEN=…` en `TELEGRAM_CHAT_ID=…`, en herstart (`docker compose up -d`).
+4. Open **Systeem → Meldingen** en klik "Stuur een testbericht".
+
+Zonder Telegram werkt alles gewoon; meldingen staan dan alleen op de Systeem-pagina (status "niet verstuurd").
+
+**Hartslag-bewaking** (elke minuut, zie Systeem → Bewaking, met 🟢/🟠/🔴):
+
+| Wat | 🟠 | 🔴 (= Telegram-melding) |
+|---|---|---|
+| Achtergrondtaak | laatste poging mislukt, of 1,5× het interval niet gelukt | 2× het interval + 10 min niet gelukt |
+| Databron | faalt | faalt al langer dan `MONITOR_SOURCE_FAIL_MINUTES` (standaard 60) |
+| Ollama | reageert niet | reageert al `MONITOR_OLLAMA_MINUTES` (standaard 5) niet |
+| Schijf | bijna op de grens | ≥ `MONITOR_DISK_PCT` (standaard 90 %) vol, of < 500 MB vrij |
+| Database | — | niet bereikbaar |
+
+Elk probleem wordt één keer gemeld en één keer als opgelost, ook na een herstart van de app (de toestand staat in de database).
+Direct na een start krijgen taken eerst de tijd om te lopen. De bewaking kan zichzelf niet controleren: laat daarom een externe dienst
+(bv. UptimeRobot, gratis) `https://nova.jouwdomein.be/health` pingen; dat geeft `"status":"degraded"` zodra er een 🔴 is.
+
 ## Zelf een agent maken
 
 Elke agent is **één bestand** in `src/agents/`. Nova laadt automatisch elk `.js`-bestand in die map
@@ -317,6 +348,7 @@ src/
   auth/                           wachtwoorden, sessies, CSRF, rate limiting
   core/                           Nova (orchestrator), agent-contract/-loader, AI-wachtrij, planner
   agents/                         plug-in agents (+ _template.js)
+  notify/                         Telegram (telegram.js), dedup (notifier.js), signaal- en dagmeldingen (alerts.js)
   accuracy/, backtest/            uitkomsten meten, trefkans vs. toeval, backtest-engine
   scoring/                        signaal-engine (engine.js), niveaus (tradeLevels.js), basisscore (aggregate.js)
   llm/                            Ollama-client

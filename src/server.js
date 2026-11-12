@@ -7,6 +7,7 @@ import { openDatabase, checkIntegrity, migrate } from './db/index.js';
 import { loadAgents } from './core/agentLoader.js';
 import { createContext } from './context.js';
 import { createApp } from './app.js';
+import { SELF } from './core/monitor.js';
 
 async function main() {
   const env = loadEnv();
@@ -43,6 +44,8 @@ async function main() {
         nova.runRound({ trigger: `planning:${agent.name}`, only: [agent.name] }),
       );
   }
+  scheduler.add('meldingen.dagelijks', env.DAILY_SUMMARY_CRON, () => ctx.alerts.dailySummary());
+  scheduler.add(SELF, '* * * * *', () => ctx.monitor.tick());
   scheduler.add('accuracy.uitkomsten', '*/30 * * * *', () => ctx.outcomeChecker.check());
   scheduler.add('onderhoud.opschonen', '17 * * * *', () => {
     const sessions = ctx.sessionsRepo.purgeExpired();
@@ -52,6 +55,7 @@ async function main() {
     const pulse = ctx.pulseRepo.purgeOlderThan(Date.now() - 14 * 864e5);
     const reports = ctx.reportsRepo.purgeOlderThan(Date.now() - 90 * 864e5);
     const chat = ctx.chatRepo.purgeOlderThan(Date.now() - 90 * 864e5);
+    ctx.notificationsRepo.purgeOlderThan(Date.now() - 90 * 864e5);
     log.debug('Opgeschoond', { sessions, attempts, runs, market, pulse, reports, chat });
   });
 
@@ -59,6 +63,7 @@ async function main() {
   const app = createApp(ctx);
   const server = app.listen(env.PORT, env.HOST, () => {
     log.info('Nova Signal Desk draait', { port: env.PORT, env: env.NODE_ENV, agents: agents.length });
+    log.info(ctx.telegram.configured ? 'Telegram-meldingen staan aan' : 'Telegram niet ingesteld: meldingen worden alleen in de app bewaard');
     if (ctx.usersRepo.count() === 0)
       log.warn('Nog geen gebruiker. Maak er een aan met: npm run user:create -- <gebruikersnaam>');
   });

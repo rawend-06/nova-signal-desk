@@ -32,7 +32,15 @@ const schema = z.object({
   OLLAMA_MODEL: z.string().min(1).default('gemma3:4b'),
   OLLAMA_VISION_MODEL: z.string().min(1).default('gemma3:4b'),
 
-  ANALYSIS_CRON: z.string().min(1).default('0 */3 * * *'),
+  ANALYSIS_CRON: z.string().min(1).default('0 * * * *'),
+  DAILY_SUMMARY_CRON: z.string().min(1).default('0 8 * * *'),
+  // Telegram-meldingen (optioneel): maak een bot met @BotFather en vraag je chat-id op.
+  TELEGRAM_BOT_TOKEN: z.string().regex(/^(\d{5,}:[\w-]{20,})?$/, 'Ongeldig bot-token (verwacht 123456:ABC…)').default(''),
+  TELEGRAM_CHAT_ID: z.string().regex(/^(-?\d{3,}|@\w{4,})?$/, 'Ongeldig chat-id (een getal, of @kanaalnaam)').default(''),
+  // Hartslag-bewaking
+  MONITOR_SOURCE_FAIL_MINUTES: int(60, 5, 7 * 24 * 60),
+  MONITOR_OLLAMA_MINUTES: int(5, 1, 24 * 60),
+  MONITOR_DISK_PCT: int(90, 50, 99),
   AGENT_TIMEOUT_MS: int(120_000, 1_000, 60 * 60 * 1000),
   AI_TASK_TIMEOUT_MS: int(300_000, 1_000, 60 * 60 * 1000),
   COINGECKO_API_KEY: z.string().default(''), // optioneel: gratis Demo-key

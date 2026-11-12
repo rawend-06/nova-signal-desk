@@ -22,6 +22,7 @@ export function createNova({
   agentSettingsRepo,
   runsRepo,
   heartbeat,
+  onRound = null,
   aiQueue,
   candlesRepo = null,
   marketRepo = null,
@@ -200,6 +201,11 @@ export function createNova({
         log.info('Ronde klaar', { runId, status: res.status, missing: res.missing });
         // Het rapport (traag, via Ollama) loopt ná de ronde, buiten de lock: de volgende ronde hoeft er niet op te wachten.
         if (res.signalCount && reporter) reporter.schedule(runId);
+        // Meldingen (Telegram) buiten de ronde en nooit blokkerend: een fout daar mag de ronde niet raken.
+        if (res.signalCount && onRound)
+          Promise.resolve()
+            .then(() => onRound(res))
+            .catch((err) => log.error('Meldingen na de ronde mislukt', { runId, err }));
         return res;
       })
       .catch((err) => {

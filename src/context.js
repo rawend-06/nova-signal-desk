@@ -10,6 +10,11 @@ import { createPulseRepo } from './db/repos/pulse.js';
 import { createSignalsRepo, createReportsRepo } from './db/repos/signals.js';
 import { createOutcomesRepo } from './db/repos/outcomes.js';
 import { createChatRepo } from './db/repos/chat.js';
+import { createNotificationsRepo } from './db/repos/notifications.js';
+import { createTelegram } from './notify/telegram.js';
+import { createNotifier } from './notify/notifier.js';
+import { createAlerts } from './notify/alerts.js';
+import { createMonitor } from './core/monitor.js';
 import { createChatContext } from './chat/context.js';
 import { createChat } from './chat/chat.js';
 import { createOutcomeChecker } from './core/outcomeChecker.js';
@@ -22,7 +27,7 @@ import { createNova } from './core/nova.js';
 import { createScheduler } from './core/scheduler.js';
 import { createOllamaClient } from './llm/ollama.js';
 
-export function createContext({ env, config, db, agents, loadErrors = [], log, ollama, sources }) {
+export function createContext({ env, config, db, agents, loadErrors = [], log, ollama, sources, telegramFetch }) {
   const usersRepo = createUsersRepo(db);
   const sessionsRepo = createSessionsRepo(db);
   const loginAttemptsRepo = createLoginAttemptsRepo(db);
@@ -61,7 +66,26 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     log: log.child('rapport'),
     heartbeat: heartbeatsRepo,
   });
+  const notificationsRepo = createNotificationsRepo(db);
+  const telegram = createTelegram({ token: env.TELEGRAM_BOT_TOKEN, chatId: env.TELEGRAM_CHAT_ID, ...(telegramFetch ? { fetchImpl: telegramFetch } : {}) });
+  const notifier = createNotifier({ telegram, repo: notificationsRepo, log: log.child('melding') });
+  const scheduler = createScheduler({ timezone: env.TZ, heartbeatsRepo, log: log.child('planner') });
+  const startedAt = Date.now();
+  const monitor = createMonitor({
+    heartbeatsRepo,
+    repo: notificationsRepo,
+    scheduler,
+    ollama,
+    db,
+    notifier,
+    log: log.child('bewaking'),
+    dataDir: env.DATA_DIR,
+    startedAt,
+    settings: { sourceFailMinutes: env.MONITOR_SOURCE_FAIL_MINUTES, ollamaMinutes: env.MONITOR_OLLAMA_MINUTES, diskPct: env.MONITOR_DISK_PCT },
+  });
+  const alerts = createAlerts({ notifier, signalsRepo, runsRepo, config, monitor, timezone: env.TZ });
   const nova = createNova({
+    onRound: (res) => alerts.announceRound(res.runId),
     agents,
     loadErrors,
     agentSettingsRepo,
@@ -79,7 +103,6 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     defaultTimeoutMs: env.AGENT_TIMEOUT_MS,
     maxWeight: config.scoring.maxAgentWeight,
   });
-  const scheduler = createScheduler({ timezone: env.TZ, heartbeatsRepo, log: log.child('planner') });
   const chatRepo = createChatRepo(db);
   const chat = createChat({
     ollama,
@@ -95,7 +118,7 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     config,
     db,
     log,
-    startedAt: Date.now(),
+    startedAt,
     usersRepo,
     sessionsRepo,
     loginAttemptsRepo,
@@ -119,5 +142,10 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     ollama,
     chatRepo,
     chat,
+    notificationsRepo,
+    telegram,
+    notifier,
+    alerts,
+    monitor,
   };
 }

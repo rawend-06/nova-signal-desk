@@ -1,20 +1,9 @@
-import fs from 'node:fs/promises';
 import os from 'node:os';
 import { Router } from 'express';
-
-async function diskInfo(dir) {
-  try {
-    const s = await fs.statfs(dir);
-    const total = s.blocks * s.bsize;
-    const free = s.bavail * s.bsize;
-    return { totalBytes: total, freeBytes: free, usedPct: total ? Math.round(((total - free) / total) * 1000) / 10 : null };
-  } catch {
-    return null;
-  }
-}
+import { diskInfo } from '../core/disk.js';
 
 /** Publieke /health: minimaal, geen gevoelige info. */
-export function createHealthHandler({ db, ollama, startedAt }) {
+export function createHealthHandler({ db, ollama, startedAt, monitor }) {
   return async (req, res) => {
     let dbOk = false;
     try {
@@ -23,8 +12,11 @@ export function createHealthHandler({ db, ollama, startedAt }) {
       dbOk = false;
     }
     const o = await ollama.status();
+    // Aantal problemen uit de bewaking (alleen het aantal: dit endpoint is publiek).
+    const problems = monitor?.last()?.filter((c) => c.level === 'bad').length ?? 0;
     const body = {
-      status: dbOk ? (o.up ? 'ok' : 'degraded') : 'down',
+      status: dbOk ? (o.up && problems === 0 ? 'ok' : 'degraded') : 'down',
+      problems,
       db: dbOk ? 'ok' : 'down',
       ollama: o.up ? 'ok' : 'down',
       uptimeSec: Math.round((Date.now() - startedAt) / 1000),
@@ -35,7 +27,7 @@ export function createHealthHandler({ db, ollama, startedAt }) {
 }
 
 /** Uitgebreide systeeminformatie, enkel na login. */
-export function createSystemRouter({ env, ollama, aiQueue, scheduler, heartbeatsRepo, startedAt }) {
+export function createSystemRouter({ env, ollama, aiQueue, scheduler, heartbeatsRepo, startedAt, monitor }) {
   const router = Router();
   router.get('/', async (req, res) => {
     const mem = process.memoryUsage();
@@ -55,6 +47,7 @@ export function createSystemRouter({ env, ollama, aiQueue, scheduler, heartbeats
       jobs: scheduler.list(),
       scheduleErrors: scheduler.errors(),
       heartbeats: heartbeatsRepo.all(),
+      monitor: await monitor.snapshot().then((checks) => ({ checkedAt: monitor.lastAt(), checks })),
     });
   });
   return router;
