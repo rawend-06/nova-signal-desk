@@ -41,6 +41,8 @@ export function createRunsRepo(db) {
       AVG(CASE WHEN status = 'ok' THEN duration_ms END) AS avg_ms
     FROM (SELECT status, duration_ms FROM agent_runs WHERE agent = ? AND status != 'disabled'
           ORDER BY id DESC LIMIT 20)`);
+  const latestOkResults = db.prepare(`SELECT * FROM agent_results WHERE agent = @agent AND run_id =
+    (SELECT run_id FROM agent_runs WHERE agent = @agent AND status = 'ok' ORDER BY id DESC LIMIT 1) ORDER BY coin`);
   const markStale = db.prepare(
     "UPDATE runs SET status = 'failed', finished_at = ?, missing_json = '[]' WHERE status = 'running'",
   );
@@ -99,6 +101,17 @@ export function createRunsRepo(db) {
     }),
     getRun: (id) => mapRun(getRun.get(id)),
     listRuns: (limit = 20) => listRuns.all(limit).map(mapRun),
+    /** Per-munt-resultaten van de laatste geslaagde run van een agent. */
+    latestCoinResults: (agent) =>
+      latestOkResults.all({ agent }).map((r) => ({
+        coin: r.coin,
+        score: r.score,
+        confidence: r.confidence,
+        pros: parseJson(r.pros_json, []),
+        cons: parseJson(r.cons_json, []),
+        warnings: parseJson(r.warnings_json, []),
+        factors: parseJson(r.factors_json, {}),
+      })),
     agentRunsFor: (runId) => agentRunsFor.all(runId).map(mapAgentRun),
     resultsFor: (runId) =>
       resultsFor.all(runId).map((r) => ({

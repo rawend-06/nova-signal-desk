@@ -6,6 +6,7 @@ import { createAgentSettingsRepo, createRunsRepo } from './db/repos/agents.js';
 import { createHeartbeatsRepo } from './db/repos/heartbeats.js';
 import { createCandlesRepo } from './db/repos/candles.js';
 import { createMarketRepo } from './db/repos/market.js';
+import { createPulseRepo } from './db/repos/pulse.js';
 import { createSources } from './sources/index.js';
 import { createSessionManager } from './auth/sessions.js';
 import { createLoginLimiter } from './auth/security.js';
@@ -23,6 +24,7 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
   const heartbeatsRepo = createHeartbeatsRepo(db);
   const candlesRepo = createCandlesRepo(db);
   const marketRepo = createMarketRepo(db);
+  const pulseRepo = createPulseRepo(db);
 
   sources ??= createSources({ env, log, heartbeats: heartbeatsRepo });
   const sessions = createSessionManager({
@@ -46,6 +48,7 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     aiQueue,
     candlesRepo,
     marketRepo,
+    pulseRepo,
     sources,
     config,
     log: log.child('nova'),
@@ -68,6 +71,7 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     heartbeatsRepo,
     candlesRepo,
     marketRepo,
+    pulseRepo,
     sources,
     sessions,
     loginLimiter,

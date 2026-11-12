@@ -13,7 +13,8 @@ export function DashboardPage() {
       const latest = runs.find((r) => r.status !== 'running') ?? runs[0];
       const detail = latest ? await api(`/runs/${latest.id}`) : null;
       const market = await api('/market').catch(() => null);
-      setData({ runs, detail, market });
+      const pulse = await api('/pulse').catch(() => null);
+      setData({ runs, detail, market, pulse });
       setError(null);
       return runs;
     } catch (e) {
@@ -49,6 +50,7 @@ export function DashboardPage() {
   const run = data?.detail?.run;
   const coins = Object.entries(run?.summary?.coins ?? {});
   const market = data?.market;
+  const pulse = data?.pulse;
   const g = market?.global;
   const fmtPrice = (p) => (p >= 100 ? p.toFixed(0) : p >= 1 ? p.toFixed(2) : p.toPrecision(3));
   const fmtPct = (v) => (v == null ? '—' : `${v > 0 ? '+' : ''}${v.toFixed(1)}%`);
@@ -136,11 +138,54 @@ export function DashboardPage() {
     </section>
 
     <section class="card">
+      <h2>Nieuws & sentiment</h2>
+      ${!pulse || !pulse.lastRun
+        ? html`<p class="muted">Pulse heeft nog niet gedraaid. Het haalt elke 30 minuten nieuws en berichten op.</p>`
+        : html`
+            ${pulse.lastRun.status === 'error' || pulse.lastRun.status === 'timeout'
+              ? html`<p class="notice warn">De laatste Pulse-run is mislukt; de cijfers hieronder kunnen verouderd zijn.</p>`
+              : null}
+            ${pulse.lastRun.meta?.pumpDump?.length > 0 &&
+            html`<p class="notice warn">⚠️ Mogelijke pump & dump (hype zonder nieuws of volume): <strong>${pulse.lastRun.meta.pumpDump.join(', ')}</strong></p>`}
+            ${pulse.lastRun.meta?.spikes?.length > 0 &&
+            html`<p class="notice">📈 Veel meer vermeldingen dan normaal: ${pulse.lastRun.meta.spikes.map((s) => `${s.coin} (×${s.ratio})`).join(', ')}</p>`}
+            ${pulse.coins.length === 0
+              ? html`<p class="muted">${pulse.lastRun.meta?.note ?? 'Nog te weinig berichten voor een sentiment-score.'}</p>`
+              : html`<div class="table-wrap"><table>
+                  <thead><tr><th>Munt</th><th>Sentiment</th><th>Betrouwbaarheid</th><th>Berichten 24u</th><th>Nieuws</th></tr></thead>
+                  <tbody>
+                    ${pulse.coins.map(
+                      (c) => html`<tr title=${c.warnings.join(' ')}>
+                        <td><strong>${c.coin}</strong>${c.factors.pump_dump ? ' ⚠️' : ''}</td>
+                        <td class=${tone(c.score)}>${c.score > 0 ? '+' : ''}${c.score}</td>
+                        <td>${Math.round(c.confidence * 100)}%</td>
+                        <td>${c.factors.mentions_24h}</td>
+                        <td>${c.factors.news_24h}</td>
+                      </tr>`,
+                    )}
+                  </tbody>
+                </table></div>`}
+            ${pulse.events.length > 0 &&
+            html`<h3>Events</h3>
+              <ul class="plain">
+                ${pulse.events.slice(0, 8).map(
+                  (e) => html`<li><span class="muted small">${e.eventAt ? fmtDateTime(e.eventAt) : 'datum onbekend'}</span>
+                    ${e.coin ? html`<strong>${e.coin}</strong> ` : ''}${e.kind}: ${e.url ? html`<a href=${e.url} target="_blank" rel="noopener noreferrer">${e.title}</a>` : e.title}</li>`,
+                )}
+              </ul>`}
+            <p class="muted small">
+              Bronnen: ${(pulse.lastRun.meta?.sources ?? []).map((s) => html`<span title=${s.error ?? ''}>${s.source}${s.failed ? ' ⚠️' : ''}</span>${' · '}`)}
+              ${(pulse.lastRun.meta?.skipped ?? []).map((s) => html`<span class="muted" title=${s.reason}>${s.source} (uit)</span>${' · '}`)}
+            </p>
+            ${pulse.lastRun.meta?.spikeNote && html`<p class="muted small">${pulse.lastRun.meta.spikeNote}</p>`}
+          `}
+    </section>
+
+    <section class="card">
       <h2>Munten</h2>
       ${coins.length === 0
         ? html`<p class="muted">
-            Nog geen scores. Marktdata (Radar) en technische analyse (Trendline) draaien vanaf de eerste ronde; sentiment komt in
-            fase 3 en het advies (KOPEN OVERWEGEN / WACHTEN / VERMIJDEN) in fase 4. Tot dan toont
+            Nog geen scores. Marktdata (Radar), technische analyse (Trendline) en nieuws/sentiment (Pulse) draaien vanaf de eerste ronde; het advies (KOPEN OVERWEGEN / WACHTEN / VERMIJDEN) in fase 4. Tot dan toont
             Nova bewust niets, in plaats van cijfers te verzinnen.
           </p>`
         : html`<div class="table-wrap">

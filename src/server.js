@@ -48,7 +48,8 @@ async function main() {
     const attempts = ctx.loginAttemptsRepo.purgeOlderThan(Date.now() - 7 * 864e5);
     const runs = ctx.runsRepo.purgeOlderThan(Date.now() - env.RUN_RETENTION_DAYS * 864e5);
     const market = ctx.marketRepo.purgeOlderThan(Date.now() - 90 * 864e5);
-    log.debug('Opgeschoond', { sessions, attempts, runs, market });
+    const pulse = ctx.pulseRepo.purgeOlderThan(Date.now() - 14 * 864e5);
+    log.debug('Opgeschoond', { sessions, attempts, runs, market, pulse });
   });
 
   // ── Webserver ──

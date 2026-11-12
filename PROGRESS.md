@@ -3,8 +3,8 @@
 > Lees dit bestand eerst bij elke nieuwe sessie. Volledige opdracht: `NOVA_PROMPT_NIEUW.md`.
 
 ## Status
-- **Fase 0, 1 (data-laag) en 2 (Trendline) zijn klaar** (2026-11-12). Volgende: fase 3 — Pulse (wacht op go).
-- Tests: `npm test` → 94/94 groen (contract, loader, planning, Nova, aggregatie, AI-wachtrij, HTTP/auth, indicatoren, structuur, Trendline).
+- **Fase 0, 1 (data-laag), 2 (Trendline) en 3 (Pulse) zijn klaar** (2026-11-12). Volgende: fase 4 — Sentinel + signaal-engine (wacht op go).
+- Tests: `npm test` → 116/116 groen (o.a. sentiment, Pulse, `/api/pulse`).
 
 ## Afgerond
 - [x] Voorstel structuur, database-schema en faseplan (akkoord gekregen).
@@ -20,6 +20,14 @@
   - UI (PWA-shell, Preact+htm zonder build): login, Dashboard (laatste ronde, ontbrekende agents, "Nu vernieuwen"), Agents-pagina (aan/uit, gewicht, laatst gedraaid, duur, fouten, laadfouten), Systeem-pagina (RAM, schijf, Ollama, AI-wachtrij, taken 🟢🟠🔴); disclaimer op elke pagina; mobiel getest (375 px)
   - Docker: multi-stage `Dockerfile` (non-root, healthcheck), `docker-compose.yml` (app op 127.0.0.1, read-only fs; ollama zonder poorten met 6g/3 cpus + NUM_PARALLEL=1/MAX_LOADED_MODELS=1/KEEP_ALIVE=5m; litestream-sidecar), `docker/litestream.yml`
   - README: installatie, Caddy, beveiligingscontroles (Ollama-poort), audit, Litestream-herstel, "Zelf een agent maken"
+
+- [x] **Fase 3 — Pulse (nieuws & sentiment)**
+  - `sources/rss.js` (eigen RSS/Atom-parser, geen dependency; CDATA, escaped HTML, entiteiten), `sources/social.js` (Reddit via officiële OAuth-API, Bluesky via XRPC (createSession + searchPosts/getAuthorFeed), CryptoPanic) — alles via de gedeelde HTTP-client (cache, rate limit, backoff, stale-on-error, hartslag `source.<naam>`)
+  - `sentiment/`: `lexicon.js` (woordenlijst + ontkenning/versterkers/vervoegingen), `tickers.js` (`$TICKER`, hoofdletter-ticker, naam; dubbelzinnige woorden zoals LINK/NEAR/SUI enkel met `$` of volledige naam), `noise.js` (alleen link, spam/shill-woorden, >4 munten, account <7 d, duplicaten), `spikes.js` (mention-spike ≥3× gemiddelde en ≥8 posts, min. 3 dagen historie; pump & dump = hype zonder nieuws én zonder volumestijging), `events.js` (unlock/macro/conferentie/upgrade/listing uit RSS; datum enkel als ze in de tekst staat)
+  - Migratie `004_pulse.sql` (`posts` 14 d, `mentions_daily` 90 d, `events`) + `db/repos/pulse.js`; opschonen in het uurlijkse onderhoud
+  - `agents/pulse.js`: gewogen sentiment per munt over 24 u (bronweging uit `accounts.yaml`; krimpt naar 0 bij weinig data; geen score bij < 2 berichten of totaalgewicht < 3), betrouwbaarheid max ±0,6 (hoger met meer soorten bronnen), pump & dump → positieve score ×0,4 + waarschuwing; `meta` met bronstatus, overgeslagen bronnen (+reden), spikes, pump&dump-munten; alleen een fout als álle bronnen falen
+  - `GET /api/pulse` (scores, events, recente berichten; enkel http(s)-links) + kaart "Nieuws & sentiment" op het Dashboard
+  - Echt getest tegen de 4 RSS-feeds (CoinDesk, Cointelegraph, Decrypt, The Block): ±110 artikelen, ±50 bewaard, 5 events, volledige Nova-ronde in 0,5 s
 
 - [x] **Fase 2 — Trendline** (vóór fase 1 gebouwd op verzoek)
   - `src/analysis/indicators.js`: SMA, EMA, RSI (Wilder), MACD(12,26,9), Bollinger, ATR, volume-ratio (pure functies, getest o.a. tegen het StockCharts-RSI-voorbeeld)
@@ -38,9 +46,16 @@
   - Fallback-candles (zonder volume, ±48 1h / ±180 4h / ±30 1d) zijn te weinig voor EMA200 en deels voor Trendline (min. 60): die munten krijgen dan een waarschuwing of geen technische score
 
 ## Nog te doen
-- [ ] Fase 3 t/m 14 + B (back-ups)
+- [ ] Fase 4 t/m 14 + B (back-ups)
 
 ## Openstaand / niet geverifieerd
+- **Afwijkingen van de opdracht in fase 3 (graag bevestigen):**
+  - Sentiment via lexicon, **niet via Ollama** (opdracht: Ollama met lexicon als fallback). Reden: zuinige modus + de AI-wachtrij is traag; Pulse draait elke 30 min over honderden posts. Kan later als optionele verfijning bovenop de lexicon-score.
+  - **Telegram niet gebouwd** (was optioneel; GramJS is zwaar en vraagt een interactieve login). `telegram:` in `accounts.yaml` wordt genegeerd met een melding.
+  - Bluesky via directe XRPC-calls i.p.v. `@atproto/api`, en RSS met een eigen parser i.p.v. `rss-parser`: minder dependencies, zelfde protocol/bronnen.
+- **Reddit en Bluesky zijn niet live getest** (geen sleutels beschikbaar). Alleen RSS is tegen echte servers getest; Reddit/Bluesky zijn getest met nep-antwoorden. Controleer na het invullen van de sleutels `meta.sources` op de Dashboard-kaart.
+- Mention-spikes en pump & dump hebben ≥3 dagen geschiedenis nodig; tot dan staat er "te weinig geschiedenis". Volume-controle voor pump & dump werkt niet voor munten met CoinGecko-fallback-candles (geen volume) → dan staat er expliciet "volume kon niet gecontroleerd worden".
+- Lexicon-sentiment ziet geen sarcasme of context (bv. een kop met zowel "slumps" als "surge"); daarom bescheiden gewicht en lage betrouwbaarheid. Fase 5/8 meten en stellen dat bij.
 - **Docker-image nog niet gebouwd**: Docker Desktop draaide niet op de dev-pc. `docker compose config` is wel geldig. Eerste build op de server controleren.
 - Service worker registreerde niet in de ingebouwde browser van de dev-omgeving ("unknown error when fetching the script", terwijl `/sw.js` 200 geeft) — waarschijnlijk een beperking van die browser; controleren op gsm (fase 14).
 - PWA-icoon is enkel SVG; PNG 192/512 toevoegen in fase 14 (sommige Android-versies vereisen PNG).

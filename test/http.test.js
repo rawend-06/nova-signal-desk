@@ -127,3 +127,26 @@ test('rate limit na te veel mislukte logins (ook met juist wachtwoord)', async (
   assert.equal(blocked.status, 429);
   assert.ok(Number(blocked.headers.get('retry-after')) > 0);
 });
+
+test('/api/pulse: vereist login en geeft enkel http(s)-links door', async () => {
+  assert.equal((await fetch(`${base}/api/pulse`)).status, 401);
+  const now = Date.now();
+  ctx.pulseRepo.savePosts(
+    [
+      { id: 'p1', kind: 'rss', source: 'Test', text: 'Bitcoin rally', title: 'Bitcoin rally', url: 'javascript:alert(1)', ts: now - 1000, weight: 1, sentiment: 0.5, strength: 0.5, coins: ['BTC'], noise: null },
+      { id: 'p2', kind: 'rss', source: 'Test', text: 'Ethereum upgrade', title: 'Ethereum upgrade', url: 'https://example.com/x', ts: now - 2000, weight: 1, sentiment: 0.5, strength: 0.5, coins: ['ETH'], noise: null },
+    ],
+    now,
+  );
+  ctx.pulseRepo.saveEvents([{ id: 'e1', kind: 'unlock', coin: 'BTC', title: 'Unlock', url: 'javascript:alert(2)', source: 'Test', ts: now, eventAt: now + 864e5 }]);
+  const { cookie } = await login();
+  const res = await fetch(`${base}/api/pulse`, { headers: { cookie } });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.posts.find((p) => p.title === 'Bitcoin rally').url, null);
+  assert.equal(body.posts.find((p) => p.title === 'Ethereum upgrade').url, 'https://example.com/x');
+  assert.equal(body.events[0].url, null);
+  assert.deepEqual(body.configured, { reddit: false, bluesky: false, cryptopanic: false });
+  const one = await (await fetch(`${base}/api/pulse?coin=ETH`, { headers: { cookie } })).json();
+  assert.deepEqual(one.posts.map((p) => p.coins[0]), ['ETH']);
+});

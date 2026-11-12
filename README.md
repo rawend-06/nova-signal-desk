@@ -146,6 +146,23 @@ npm test
 
 ---
 
+## Nieuws & sentiment (Pulse) instellen
+
+RSS-nieuws (CoinDesk, Cointelegraph, Decrypt, The Block) werkt meteen, zonder sleutels. De rest is optioneel; zonder
+sleutels slaat Pulse die bron over en meldt dat op het Dashboard.
+
+| Bron | Wat je nodig hebt | `.env` |
+|---|---|---|
+| Reddit | op reddit.com/prefs/apps een app van het type *script* maken (liefst met een apart account) | `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, `REDDIT_USERNAME`, `REDDIT_PASSWORD` |
+| Bluesky | Instellingen → App-wachtwoorden → nieuw wachtwoord (**niet** je echte wachtwoord) | `BLUESKY_HANDLE`, `BLUESKY_APP_PASSWORD` |
+| CryptoPanic | gratis API-key | `CRYPTOPANIC_API_KEY` |
+
+- Bronnen en hun gewicht (en vertrouwde Bluesky-accounts) pas je aan in `config/accounts.yaml`.
+- Sentiment komt uit een woordenlijst (`src/sentiment/lexicon.js`), niet uit Ollama. Het is dus snel en voorspelbaar, maar ziet geen sarcasme.
+- Een munt krijgt pas een sentiment-score bij minstens 2 berichten en voldoende bronweging; anders geeft Pulse bewust niets.
+- Mention-spikes en de pump & dump-waarschuwing hebben minstens 3 dagen geschiedenis nodig.
+- Telegram is nog niet ondersteund.
+
 ## Zelf een agent maken
 
 Elke agent is **één bestand** in `src/agents/`. Nova laadt automatisch elk `.js`-bestand in die map

@@ -68,7 +68,7 @@ export function createHttpClient({
     if (wait > 0) await sleep(wait, signal);
   }
 
-  async function attempt(url, { source, headers, timeoutMs, signal, minIntervalMs }) {
+  async function attempt(url, { source, headers, timeoutMs, signal, minIntervalMs, as }) {
     await throttle(source, minIntervalMs, signal);
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(new Error(`Time-out na ${timeoutMs} ms`)), timeoutMs);
@@ -76,7 +76,7 @@ export function createHttpClient({
     signal?.addEventListener('abort', onAbort, { once: true });
     try {
       const res = await fetchImpl(url, {
-        headers: { Accept: 'application/json', 'User-Agent': userAgent, ...headers },
+        headers: { Accept: as === 'text' ? 'application/xml, text/xml, */*' : 'application/json', 'User-Agent': userAgent, ...headers },
         signal: ctrl.signal,
       });
       if (res.status === 429 || res.status >= 500) {
@@ -89,6 +89,7 @@ export function createHttpClient({
       }
       const text = await res.text();
       if (text.length > MAX_BODY_BYTES) throw new HttpError(`${source}: antwoord te groot`, { url });
+      if (as === 'text') return text;
       try {
         return JSON.parse(text);
       } catch {
@@ -141,7 +142,7 @@ export function createHttpClient({
    * @returns {Promise<{ data: any, fromCache: boolean, stale: boolean, fetchedAt: number }>}
    */
   async function getJson(url, opts = {}) {
-    const o = { ttlMs: 0, staleOnErrorMs: 0, minIntervalMs: 250, retries: 3, timeoutMs: 15_000, headers: {}, ...opts };
+    const o = { as: 'json', ttlMs: 0, staleOnErrorMs: 0, minIntervalMs: 250, retries: 3, timeoutMs: 15_000, headers: {}, ...opts };
     if (!o.source) throw new Error('getJson: "source" is verplicht.');
     const key = url;
     const hit = cache.get(key);
@@ -174,5 +175,8 @@ export function createHttpClient({
     return promise;
   }
 
-  return { getJson, clearCache: () => cache.clear() };
+  /** Zoals getJson, maar geeft de ruwe tekst terug (bv. RSS/XML). */
+  const getText = (url, opts = {}) => getJson(url, { ...opts, as: 'text' });
+
+  return { getJson, getText, clearCache: () => cache.clear() };
 }

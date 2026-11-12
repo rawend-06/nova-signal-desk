@@ -144,3 +144,4 @@ label { display: grid; gap: 6px; color: var(--muted); font-size: 0.9rem; }
 .switch input:checked + .slider { background: var(--good); }
 .switch input:checked + .slider::before { transform: translateX(22px); }
 .switch input:focus-visible + .slider { outline: 2px solid var(--accent); outline-offset: 2px; }
+.plain { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }

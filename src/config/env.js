@@ -36,6 +36,14 @@ const schema = z.object({
   AGENT_TIMEOUT_MS: int(120_000, 1_000, 60 * 60 * 1000),
   AI_TASK_TIMEOUT_MS: int(300_000, 1_000, 60 * 60 * 1000),
   COINGECKO_API_KEY: z.string().default(''), // optioneel: gratis Demo-key
+  // Pulse (fase 3) — allemaal optioneel; zonder sleutels slaat Pulse die bron over.
+  REDDIT_CLIENT_ID: z.string().default(''),
+  REDDIT_CLIENT_SECRET: z.string().default(''),
+  REDDIT_USERNAME: z.string().default(''),
+  REDDIT_PASSWORD: z.string().default(''),
+  BLUESKY_HANDLE: z.string().default(''),
+  BLUESKY_APP_PASSWORD: z.string().default(''),
+  CRYPTOPANIC_API_KEY: z.string().default(''),
   RUN_RETENTION_DAYS: int(30, 1, 3650),
 });
 
