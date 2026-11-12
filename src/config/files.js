@@ -39,15 +39,62 @@ const accountsFileSchema = z.object({
   telegram: z.array(z.object({ channel: z.string(), weight: z.number().min(0).max(5).default(1) })).default([]),
 });
 
-const scoringFileSchema = z.object({
-  thresholds: z.object({
-    buy: z.number().min(-100).max(100),
-    avoid: z.number().min(-100).max(100),
-    minConfidence: z.number().min(0).max(1),
-  }),
-  newAgentWeight: z.number().min(0).max(5).default(0.2),
-  maxAgentWeight: z.number().min(0).max(10).default(3),
-});
+const n01 = (def) => z.number().min(0).max(1).default(def);
+const pos = (def) => z.number().positive().default(def);
+
+const scoringFileSchema = z
+  .object({
+    thresholds: z.object({
+      buy: z.number().min(-100).max(100),
+      avoid: z.number().min(-100).max(100),
+      minConfidence: z.number().min(0).max(1),
+    }),
+    confidenceLevels: z.object({ medium: n01(0.4), high: n01(0.65) }).prefault({}),
+    newAgentWeight: z.number().min(0).max(5).default(0.2),
+    maxAgentWeight: z.number().min(0).max(10).default(3),
+    riskAgent: z.string().default('sentinel'),
+    levelsAgent: z.string().default('trendline'),
+    risk: z
+      .object({
+        penalty: z.number().min(0).max(100).default(30),
+        confidenceCut: n01(0.3),
+        blockBuy: n01(0.7),
+        forceAvoid: n01(0.9),
+        factors: z
+          .object({
+            volatility: n01(0.6), liquidity: n01(0.6), meme: n01(0.45), btcTrend: n01(0.5), fearGreed: n01(0.35),
+            unlock: n01(0.6), macro: n01(0.3), pumpDump: n01(0.9), extremeMove: n01(0.5),
+          })
+          .prefault({}),
+        limits: z
+          .object({
+            atrPctLow: pos(3), atrPctHigh: pos(10), capSmall: pos(3e8), capMedium: pos(2e9), minVolumeToCap: pos(0.02),
+            greedExtreme: z.number().min(50).max(100).default(80), fearExtreme: z.number().min(0).max(50).default(20),
+            unlockDays: pos(14), macroDays: pos(3), extremeMovePct: pos(15),
+          })
+          .prefault({}),
+      })
+      .prefault({}),
+    levels: z
+      .object({
+        entryAtr: pos(1), stopAtr: pos(2), stopBufferAtr: z.number().min(0).default(0.5),
+        targetAtr: z.array(z.number().positive()).min(1).max(4).default([2, 3.5]), minRewardRisk: z.number().min(0).default(1.5),
+      })
+      .prefault({}),
+    report: z
+      .object({
+        temperature: z.number().min(0).max(2).default(0.2),
+        maxCoinReports: z.number().int().min(0).max(50).default(6),
+        cacheScoreDelta: z.number().min(0).max(100).default(5),
+        cacheMaxAgeHours: pos(24),
+      })
+      .prefault({}),
+  })
+  .superRefine((v, ctx) => {
+    if (v.thresholds.avoid >= v.thresholds.buy) ctx.addIssue({ code: 'custom', message: 'thresholds.avoid moet lager zijn dan thresholds.buy' });
+    if (v.confidenceLevels.medium >= v.confidenceLevels.high) ctx.addIssue({ code: 'custom', message: 'confidenceLevels.medium moet lager zijn dan high' });
+    if (v.risk.limits.atrPctLow >= v.risk.limits.atrPctHigh) ctx.addIssue({ code: 'custom', message: 'risk.limits.atrPctLow moet lager zijn dan atrPctHigh' });
+  });
 
 function readYaml(file, schema) {
   const text = fs.readFileSync(file, 'utf8');

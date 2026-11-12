@@ -7,6 +7,8 @@ import { createHeartbeatsRepo } from './db/repos/heartbeats.js';
 import { createCandlesRepo } from './db/repos/candles.js';
 import { createMarketRepo } from './db/repos/market.js';
 import { createPulseRepo } from './db/repos/pulse.js';
+import { createSignalsRepo, createReportsRepo } from './db/repos/signals.js';
+import { createReporter } from './core/reporter.js';
 import { createSources } from './sources/index.js';
 import { createSessionManager } from './auth/sessions.js';
 import { createLoginLimiter } from './auth/security.js';
@@ -25,6 +27,8 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
   const candlesRepo = createCandlesRepo(db);
   const marketRepo = createMarketRepo(db);
   const pulseRepo = createPulseRepo(db);
+  const signalsRepo = createSignalsRepo(db);
+  const reportsRepo = createReportsRepo(db);
 
   sources ??= createSources({ env, log, heartbeats: heartbeatsRepo });
   const sessions = createSessionManager({
@@ -39,6 +43,17 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     windowMin: env.LOGIN_WINDOW_MIN,
   });
   const aiQueue = createAiQueue({ timeoutMs: env.AI_TASK_TIMEOUT_MS, log: log.child('ai') });
+  ollama ??= createOllamaClient({ baseUrl: env.OLLAMA_URL, model: env.OLLAMA_MODEL, visionModel: env.OLLAMA_VISION_MODEL });
+  const reporter = createReporter({
+    ollama,
+    aiQueue,
+    signalsRepo,
+    reportsRepo,
+    marketRepo,
+    config,
+    log: log.child('rapport'),
+    heartbeat: heartbeatsRepo,
+  });
   const nova = createNova({
     agents,
     loadErrors,
@@ -49,6 +64,8 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     candlesRepo,
     marketRepo,
     pulseRepo,
+    signalsRepo,
+    reporter,
     sources,
     config,
     log: log.child('nova'),
@@ -72,14 +89,15 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     candlesRepo,
     marketRepo,
     pulseRepo,
+    signalsRepo,
+    reportsRepo,
+    reporter,
     sources,
     sessions,
     loginLimiter,
     aiQueue,
     nova,
     scheduler,
-    ollama:
-      ollama ??
-      createOllamaClient({ baseUrl: env.OLLAMA_URL, model: env.OLLAMA_MODEL, visionModel: env.OLLAMA_VISION_MODEL }),
+    ollama,
   };
 }

@@ -30,7 +30,12 @@ export function planExecution(agentsByName, targets) {
   const levels = [];
   while (remaining.size) {
     const level = [...remaining]
-      .filter((n) => agentsByName.get(n).dependsOn.every((d) => done.has(d) || invalid.has(d)))
+      .filter((n) => {
+        const a = agentsByName.get(n);
+        // Optionele afhankelijkheden tellen alleen als ze zelf in de ronde zitten.
+        const opt = (a.optionalDeps ?? []).filter((d) => included.has(d));
+        return [...a.dependsOn, ...opt].every((d) => done.has(d) || invalid.has(d));
+      })
       .sort();
     if (!level.length) {
       // Wat overblijft zit in een cyclus (of hangt van een cyclus af).

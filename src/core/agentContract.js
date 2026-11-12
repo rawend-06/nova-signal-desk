@@ -46,6 +46,11 @@ export function validateAgentDefinition(def) {
     errors.push('dependsOn: lijst met agent-namen.');
   else if (dependsOn.includes(def.name)) errors.push('dependsOn: een agent kan niet van zichzelf afhangen.');
 
+  const optionalDeps = def.optionalDeps ?? [];
+  if (!Array.isArray(optionalDeps) || optionalDeps.some((d) => typeof d !== 'string'))
+    errors.push('optionalDeps: lijst met agent-namen.');
+  else if (optionalDeps.includes(def.name)) errors.push('optionalDeps: een agent kan niet van zichzelf afhangen.');
+
   if (def.usesAI !== undefined && typeof def.usesAI !== 'boolean') errors.push('usesAI: true of false.');
   if (def.timeoutMs !== undefined && !(Number.isInteger(def.timeoutMs) && def.timeoutMs > 0))
     errors.push('timeoutMs: positief geheel getal (ms).');
@@ -61,9 +66,13 @@ export function validateAgentDefinition(def) {
       icon: def.icon.trim(),
       schedule,
       dependsOn: [...new Set(dependsOn)],
+      // Optionele afhankelijkheden: draaien eerst als ze in de ronde zitten, maar hun falen slaat deze agent niet over
+      // (context.results.<naam> is dan null).
+      optionalDeps: [...new Set(optionalDeps)].filter((d) => !dependsOn.includes(d)),
       usesAI: def.usesAI ?? false,
       timeoutMs: def.timeoutMs ?? null,
       defaultWeight: def.defaultWeight ?? DEFAULT_NEW_AGENT_WEIGHT,
+      defaultWeightExplicit: def.defaultWeight !== undefined,
       run: def.run,
     }),
   };

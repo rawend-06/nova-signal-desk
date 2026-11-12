@@ -3,8 +3,8 @@
 > Lees dit bestand eerst bij elke nieuwe sessie. Volledige opdracht: `NOVA_PROMPT_NIEUW.md`.
 
 ## Status
-- **Fase 0, 1 (data-laag), 2 (Trendline) en 3 (Pulse) zijn klaar** (2026-11-12). Volgende: fase 4 — Sentinel + signaal-engine (wacht op go).
-- Tests: `npm test` → 116/116 groen (o.a. sentiment, Pulse, `/api/pulse`).
+- **Fase 0 t/m 4 zijn klaar** (2026-11-12). Volgende: fase 5 — accuraatheid meten (wacht op go).
+- Tests: `npm test` → 145/145 groen (o.a. Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`).
 
 ## Afgerond
 - [x] Voorstel structuur, database-schema en faseplan (akkoord gekregen).
@@ -20,6 +20,16 @@
   - UI (PWA-shell, Preact+htm zonder build): login, Dashboard (laatste ronde, ontbrekende agents, "Nu vernieuwen"), Agents-pagina (aan/uit, gewicht, laatst gedraaid, duur, fouten, laadfouten), Systeem-pagina (RAM, schijf, Ollama, AI-wachtrij, taken 🟢🟠🔴); disclaimer op elke pagina; mobiel getest (375 px)
   - Docker: multi-stage `Dockerfile` (non-root, healthcheck), `docker-compose.yml` (app op 127.0.0.1, read-only fs; ollama zonder poorten met 6g/3 cpus + NUM_PARALLEL=1/MAX_LOADED_MODELS=1/KEEP_ALIVE=5m; litestream-sidecar), `docker/litestream.yml`
   - README: installatie, Caddy, beveiligingscontroles (Ollama-poort), audit, Litestream-herstel, "Zelf een agent maken"
+
+- [x] **Fase 4 — Sentinel (risico) & signaal-engine + rapport (Nova)**
+  - `agents/sentinel.js`: risico 0–1 per munt uit 9 factoren (volatiliteit/ATR, liquiditeit, meme, BTC-trend, Fear & Greed-extremen, unlock ≤ 14 d, macro ≤ 3 d, pump & dump, extreme 24u-beweging), gecombineerd als 1 − Π(1 − gewicht × factor); ontbrekende data telt niet en verlaagt de betrouwbaarheid
+  - Agent-contract: nieuw veld `optionalDeps` (Sentinel draait ná Pulse maar wordt niet overgeslagen als Pulse faalt); `newAgentWeight` uit `scoring.yaml` geldt nu voor agents zonder eigen `defaultWeight`
+  - `scoring/engine.js` + `scoring/tradeLevels.js`: basisscore (gewogen, zonder Sentinel) − risico-aftrek; advies met harde regels (forceAvoid, blockBuy, minConfidence, geen technische data, risico/rendement); `why` toont welke regel besliste; instapzone/stop/doelen/invalidatie/horizon uit ATR + steun/weerstand; top 3 redenen voor/tegen (bij hoog risico eerst de risico's)
+  - `config/scoring.yaml` volledig uitgewerkt en gevalideerd (ontbrekende secties → standaard, inconsistente drempels → duidelijke fout)
+  - Migratie `005_signals.sql` (`signals` — bewust zonder cascade, blijft bewaard voor fase 5; `reports`) + `db/repos/signals.js`
+  - `core/reporter.js`: rapport ná de ronde, buiten de lock, via de AI-wachtrij; Ollama `chat` met JSON-schema en temperatuur 0,2; controle op verzonnen cijfers (NL/EN-notatie, procenten, afronding), ander advies, HTML; één herkansing met foutmelding, daarna template; max. 6 AI-uitleggen per ronde (opvallendste eerst), rest template; cache bij zelfde advies en < 5 punten verschil (alleen als de niveaus in de oude tekst nog kloppen); 2 technische fouten na elkaar → rest van de ronde zonder AI; nieuwe ronde tijdens het schrijven → alleen de nieuwste volgt
+  - `GET /api/signals` en `/api/signals/:coin`; Dashboard: kaart "Signalen" (advies, score, betrouwbaarheid, risico; details per munt met redenen, niveaus, waarschuwingen en "waarom") en "Rapport van Nova" (met bron: AI / automatisch / hergebruikt); bij VERMIJDEN geen instap/stop/doelen in beeld
+  - Echt getest: volledige ronde met alle 4 agents tegen de echte bronnen (26 signalen, ±78 s, waarvan Radar ±77 s bij een lege database) en het Dashboard in de browser op 375 px
 
 - [x] **Fase 3 — Pulse (nieuws & sentiment)**
   - `sources/rss.js` (eigen RSS/Atom-parser, geen dependency; CDATA, escaped HTML, entiteiten), `sources/social.js` (Reddit via officiële OAuth-API, Bluesky via XRPC (createSession + searchPosts/getAuthorFeed), CryptoPanic) — alles via de gedeelde HTTP-client (cache, rate limit, backoff, stale-on-error, hartslag `source.<naam>`)
@@ -46,7 +56,7 @@
   - Fallback-candles (zonder volume, ±48 1h / ±180 4h / ±30 1d) zijn te weinig voor EMA200 en deels voor Trendline (min. 60): die munten krijgen dan een waarschuwing of geen technische score
 
 ## Nog te doen
-- [ ] Fase 4 t/m 14 + B (back-ups)
+- [ ] Fase 5 t/m 14 + B (back-ups)
 
 ## Openstaand / niet geverifieerd
 - **Afwijkingen van de opdracht in fase 3 (graag bevestigen):**
@@ -61,8 +71,12 @@
 - PWA-icoon is enkel SVG; PNG 192/512 toevoegen in fase 14 (sommige Android-versies vereisen PNG).
 - Binance-paren worden nu bij elke Radar-run gecontroleerd (`meta.badBinancePairs`); een ongeldig paar valt terug op CoinGecko.
 - Radar draait elke 15 min als aparte ronde en deelt de globale Nova-lock. Geschatte duur eerste run: ±30 s (±75 Binance-calls met 4 tegelijk + ±6 CoinGecko-calls met 2,1 s tussenpoos); op de server controleren dat dit onder de agent-timeout (110 s) blijft.
-- Nova-ronde gebruikt één globale lock: een snelle radar-run wordt overgeslagen als de volledige ronde loopt. In fase 4 herzien zodra de AI-rapporten (traag) erbij komen — rapporten dan ná de ronde, buiten de lock, via de AI-wachtrij.
-- `config/scoring.yaml` → `newAgentWeight` wordt nog niet gebruikt (contract-default is 0.2); koppelen in fase 4.
+- Nova-ronde gebruikt één globale lock: een snelle radar-run wordt overgeslagen als de volledige ronde loopt. Rapporten lopen sinds fase 4 wél buiten de lock.
+- **Ollama/AI-rapport niet echt getest**: Ollama staat niet op de dev-pc. De rapportlogica is getest met een nep-Ollama (goede antwoorden, verzonnen cijfers, fouten, cache); echt gedrag met `gemma3:4b` (kwaliteit Nederlands, duur per uitleg op CPU, hoe vaak de controle afkeurt) nog controleren op de server. Ook de modellen-benchmark (2–3 kleine modellen) is nog niet gedaan.
+- **Radar-duur bij een lege database ±77 s** (limiet 110 s): alle candles (300 per tf) moeten dan opgehaald worden. Latere runs zijn incrementeel. Op de server de eerste run controleren; zo nodig `timeoutMs` van Radar verhogen.
+- Het scoringsmodel is nog niet gebacktest. In de testronde (bearish markt: BTC dalend, Fear & Greed 28) kregen 25 van de 26 munten VERMIJDEN — consistent met de data, maar de drempels/gewichten moeten in fase 5 (track record + backtest) bijgesteld worden.
+- De risico-aftrek duwt ook al negatieve scores verder omlaag (bewust voorzichtig). Als dat te streng blijkt: in fase 5 overwegen om de aftrek enkel op positieve scores toe te passen.
+- Lexicon-sentiment haalt soms een kop als "Bitcoin weakness erases September's bullish signal" bij de *voor*-redenen (netto positief woord). Bekende beperking van fase 3.
 
 ## Notities voor volgende sessie
 - Trendline-scoring (gewichten in `FACTOR_WEIGHTS`, `TF_WEIGHTS` in `technical.js`) is een eerste inschatting, nog niet gebacktest; fase 5 en 8 stellen dat bij. RSI oversold/overbought telt bewust mild mee (max ±0,5) zodat de trend domineert.

@@ -1,12 +1,79 @@
-# Scoringsmodel (wordt in fase 4 volledig uitgewerkt).
-# De eindscore loopt van -100 (zeer negatief) tot +100 (zeer positief).
+# ─────────────────────────────────────────────────────────────
+# Scoringsmodel van Nova (fase 4) — alles op één plek, zelf aan te passen.
+# Herstart de app na een wijziging. Ontbreekt een waarde, dan geldt de standaard
+# (zie src/config/files.js).
+#
+# Zo komt de eindscore (-100 … +100) tot stand:
+#   1. basisscore  = gewogen gemiddelde van de deelscores van alle agents behalve Sentinel
+#                    (gewicht per agent op de Agents-pagina × betrouwbaarheid van de agent)
+#   2. risico      = Sentinel geeft per munt een risico van 0 (laag) tot 1 (zeer hoog)
+#   3. eindscore   = basisscore − risico × risk.penalty × (gewicht van Sentinel)
+#   4. advies      = drempels hieronder + harde regels (risico, risico/rendement, technische data)
+# De beslissing komt ALTIJD uit deze regels, nooit uit de AI. De AI schrijft alleen de uitleg.
+# ─────────────────────────────────────────────────────────────
 
 thresholds:
-  buy: 35            # score ≥ 35 én voldoende betrouwbaarheid → KOPEN OVERWEGEN
-  avoid: -25         # score ≤ -25 → VERMIJDEN; daartussen → WACHTEN
+  buy: 35              # eindscore ≥ 35 (en alle regels hieronder OK) → KOPEN OVERWEGEN
+  avoid: -25           # eindscore ≤ -25 → VERMIJDEN; daartussen → WACHTEN
   minConfidence: 0.45  # onder deze betrouwbaarheid nooit KOPEN OVERWEGEN
+
+# Betrouwbaarheid in woorden: < medium = laag, < high = middel, anders hoog.
+confidenceLevels:
+  medium: 0.4
+  high: 0.65
 
 # Startgewicht voor een nieuwe agent zonder eigen defaultWeight.
 newAgentWeight: 0.2
 # Maximaal gewicht dat je (of de leer-job) aan één agent kan geven.
 maxAgentWeight: 3
+
+# Welke agent het risico levert en welke de koersniveaus (ATR, steun, weerstand).
+riskAgent: sentinel
+levelsAgent: trendline
+
+risk:
+  penalty: 30          # eindscore − risico × 30 (bij risico 1 dus 30 punten minder)
+  confidenceCut: 0.3   # betrouwbaarheid × (1 − risico × 0,3)
+  blockBuy: 0.7        # risico ≥ 0,7 → nooit KOPEN OVERWEGEN
+  forceAvoid: 0.9      # risico ≥ 0,9 → altijd VERMIJDEN
+
+  # Gewicht van elke risicofactor (0–1). Factoren worden gecombineerd als
+  # 1 − Π(1 − gewicht × factor), zodat één groot risico al zwaar weegt en meerdere
+  # kleine risico's optellen zonder boven 1 uit te komen.
+  factors:
+    volatility: 0.6    # ATR in % van de koers
+    liquidity: 0.6     # lage marktkapitalisatie of weinig volume
+    meme: 0.45         # meme coin
+    btcTrend: 0.5      # dalende BTC-trend (sleept de markt mee)
+    fearGreed: 0.35    # extreme hebzucht (oververhit) of extreme angst
+    unlock: 0.6        # token-unlock in de komende dagen
+    macro: 0.3         # CPI/Fed e.d. in de komende dagen
+    pumpDump: 0.9      # pump & dump-waarschuwing van Pulse
+    extremeMove: 0.5   # > 15 % beweging in 24 u
+
+  limits:
+    atrPctLow: 3              # dagelijkse ATR ≤ 3 % = rustig
+    atrPctHigh: 10            # ≥ 10 % = zeer volatiel
+    capSmall: 300000000       # < 300 miljoen USD = kleine munt (hoog risico)
+    capMedium: 2000000000     # < 2 miljard USD = middelgroot
+    minVolumeToCap: 0.02      # 24u-volume < 2 % van de marktkap = dunne handel
+    greedExtreme: 80          # Fear & Greed ≥ 80
+    fearExtreme: 20           # Fear & Greed ≤ 20
+    unlockDays: 14            # unlock binnen 14 dagen telt
+    macroDays: 3              # macro-event binnen 3 dagen telt
+    extremeMovePct: 15
+
+# Koersniveaus (in ATR van het hoogste beschikbare timeframe, meestal 1d).
+levels:
+  entryAtr: 1          # instapzone: van (prijs − 1 ATR, of steun) tot de huidige prijs
+  stopAtr: 2           # stop-loss zonder bruikbare steun: prijs − 2 ATR
+  stopBufferAtr: 0.5   # met steun: steun − 0,5 ATR
+  targetAtr: [2, 3.5]  # doelen zonder weerstand erboven: prijs + 2 en + 3,5 ATR
+  minRewardRisk: 1.5   # risico/rendement onder 1,5 → geen KOPEN OVERWEGEN
+
+# Rapport van Nova (Ollama).
+report:
+  temperature: 0.2
+  maxCoinReports: 6    # max. munten per ronde met een AI-uitleg (de rest: automatische tekst)
+  cacheScoreDelta: 5   # score minder dan 5 punten veranderd + zelfde advies → oude uitleg hergebruiken
+  cacheMaxAgeHours: 24

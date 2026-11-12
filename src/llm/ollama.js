@@ -1,5 +1,5 @@
-// Minimale Ollama-client. Fase 0: enkel statuscontrole (bereikbaar? welke modellen geladen?).
-// Rapporten en chat volgen in fase 4/6 — altijd via de AI-wachtrij.
+// Minimale Ollama-client: statuscontrole en chat (rapporten vanaf fase 4, chat in fase 6).
+// Roep chat() altijd aan via de AI-wachtrij (één AI-taak tegelijk).
 
 export function createOllamaClient({ baseUrl, model, visionModel, fetchImpl = fetch }) {
   const url = (p) => new URL(p, baseUrl).href;
@@ -39,5 +39,28 @@ export function createOllamaClient({ baseUrl, model, visionModel, fetchImpl = fe
     return value;
   }
 
-  return { status };
+  /**
+   * Eén chat-antwoord (geen streaming).
+   * @param {{ messages: {role:string, content:string}[], format?: object|'json', temperature?: number, maxTokens?: number, signal?: AbortSignal }} p
+   * @returns {Promise<{ content: string, durationMs: number, model: string }>}
+   */
+  async function chat({ messages, format, temperature = 0.2, maxTokens = 600, signal, model: m = model }) {
+    const started = Date.now();
+    const res = await fetchImpl(url('/api/chat'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: m, messages, stream: false, format, options: { temperature, num_predict: maxTokens } }),
+      signal,
+    });
+    if (!res.ok) {
+      const body = (await res.text().catch(() => '')).slice(0, 200);
+      throw new Error(`Ollama /api/chat: HTTP ${res.status}${body ? ` — ${body}` : ''}`);
+    }
+    const data = await res.json();
+    const content = data?.message?.content;
+    if (typeof content !== 'string') throw new Error('Ollama gaf geen tekst terug.');
+    return { content, durationMs: Date.now() - started, model: m };
+  }
+
+  return { status, chat, model };
 }

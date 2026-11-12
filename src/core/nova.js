@@ -12,6 +12,7 @@ import { normalizeResult } from './agentContract.js';
 import { planExecution } from './plan.js';
 import { withTimeout, TimeoutError } from './timeout.js';
 import { aggregateScores } from '../scoring/aggregate.js';
+import { buildSignals } from '../scoring/engine.js';
 
 const FAILED = new Set(['error', 'timeout', 'skipped', 'invalid']);
 
@@ -25,6 +26,8 @@ export function createNova({
   candlesRepo = null,
   marketRepo = null,
   pulseRepo = null,
+  signalsRepo = null,
+  reporter = null,
   sources = null,
   config,
   log,
@@ -36,7 +39,9 @@ export function createNova({
 
   function settingsFor(agent) {
     const s = agentSettingsRepo.get(agent.name);
-    return { enabled: s ? !!s.enabled : true, weight: s ? s.weight : agent.defaultWeight };
+    // Agents zonder eigen defaultWeight starten met newAgentWeight uit config/scoring.yaml.
+    const def = agent.defaultWeightExplicit === false ? (config?.scoring?.newAgentWeight ?? agent.defaultWeight) : agent.defaultWeight;
+    return { enabled: s ? !!s.enabled : true, weight: s ? s.weight : def };
   }
 
   function listAgents() {
@@ -97,7 +102,9 @@ export function createNova({
           agent.run({
             ...ctxBase,
             // Enkel de resultaten van de eigen afhankelijkheden (onveranderbaar).
-            results: Object.freeze(Object.fromEntries(agent.dependsOn.map((d) => [d, results[d]]))),
+            results: Object.freeze(
+              Object.fromEntries([...agent.dependsOn, ...(agent.optionalDeps ?? [])].map((d) => [d, results[d] ?? null])),
+            ),
             log: childLog,
             signal,
           }),
@@ -126,7 +133,7 @@ export function createNova({
     }
   }
 
-  async function execute(runId, plan, disabled, coins) {
+  async function execute(runId, plan, disabled, coins, full) {
     const statuses = current.statuses;
     const results = {};
     const ctxBase = Object.freeze({ runId, coins, config, now: Date.now(), candles: candlesRepo, market: marketRepo, pulse: pulseRepo, sources });
@@ -149,12 +156,22 @@ export function createNova({
     const weights = Object.fromEntries(participating.map(([n]) => [n, settingsFor(byName.get(n) ?? { defaultWeight: 0, name: n }).weight]));
     const okCount = participating.length - missing.length;
     const status = missing.length === 0 ? 'ok' : okCount > 0 ? 'partial' : 'failed';
+    let signals = null;
+    if (full && signalsRepo) {
+      // Volledige ronde: het scoringsmodel maakt per munt een signaal (advies, niveaus, redenen).
+      signals = buildSignals({ results, weights, coinsConfig: config.coins.coins, scoring: config.scoring });
+      signalsRepo.saveRun(runId, Date.now(), signals);
+    }
     const summary = {
-      coins: aggregateScores(results, weights),
+      coins: signals
+        ? Object.fromEntries(
+            signals.map((s) => [s.coin, { advice: s.advice, score: s.score, confidence: s.confidence, risk: s.risk, missing: s.missing }]),
+          )
+        : aggregateScores(results, weights),
       agents: Object.fromEntries(statuses),
     };
     runsRepo.finishRun(runId, { status, missing, summary });
-    return { runId, status, missing, summary };
+    return { runId, status, missing, summary, signalCount: signals?.length ?? 0 };
   }
 
   /**
@@ -177,10 +194,12 @@ export function createNova({
     current = { runId, startedAt: Date.now(), statuses: new Map() };
     log.info('Ronde gestart', { runId, trigger, agents: planned });
 
-    const done = execute(runId, plan, disabled, coins)
+    const done = execute(runId, plan, disabled, coins, only === null)
       .then((res) => {
         heartbeat?.ok('nova.ronde', Date.now() - current.startedAt);
         log.info('Ronde klaar', { runId, status: res.status, missing: res.missing });
+        // Het rapport (traag, via Ollama) loopt ná de ronde, buiten de lock: de volgende ronde hoeft er niet op te wachten.
+        if (res.signalCount && reporter) reporter.schedule(runId);
         return res;
       })
       .catch((err) => {

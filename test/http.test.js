@@ -150,3 +150,22 @@ test('/api/pulse: vereist login en geeft enkel http(s)-links door', async () => 
   const one = await (await fetch(`${base}/api/pulse?coin=ETH`, { headers: { cookie } })).json();
   assert.deepEqual(one.posts.map((p) => p.coins[0]), ['ETH']);
 });
+
+test('/api/signals: leeg zonder ronde, daarna signalen + detail per munt', async () => {
+  const { cookie } = await login();
+  const empty = await (await fetch(`${base}/api/signals`, { headers: { cookie } })).json();
+  assert.ok(Array.isArray(empty.signals));
+  const s = {
+    coin: 'BTC', advice: 'WACHTEN', score: 12, baseScore: 15, confidence: 0.5, risk: 0.1, price: 100, levels: null, horizon: null,
+    pros: [], cons: [], warnings: [], why: ['x'], contributors: [], modelVersion: 'v1',
+  };
+  ctx.signalsRepo.saveRun(999, Date.now(), [s]);
+  const list = await (await fetch(`${base}/api/signals`, { headers: { cookie } })).json();
+  assert.equal(list.runId, 999);
+  assert.equal(list.signals[0].confidenceLevel, 'middel');
+  const one = await fetch(`${base}/api/signals/btc`, { headers: { cookie } });
+  assert.equal(one.status, 200);
+  assert.equal((await one.json()).signal.advice, 'WACHTEN');
+  assert.equal((await fetch(`${base}/api/signals/NOPE`, { headers: { cookie } })).status, 404);
+  assert.equal((await fetch(`${base}/api/signals/b%20c`, { headers: { cookie } })).status, 400);
+});

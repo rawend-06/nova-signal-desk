@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, html, fmtAgo, fmtDateTime, fmtDuration, StatusBadge } from '../lib.js';
+import { SignalsCard, ReportCard } from '../components/signals.js';
 
 export function DashboardPage() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const poll = useRef(null);
+  const reportPoll = useRef(null);
 
   const load = async () => {
     try {
@@ -14,7 +16,11 @@ export function DashboardPage() {
       const detail = latest ? await api(`/runs/${latest.id}`) : null;
       const market = await api('/market').catch(() => null);
       const pulse = await api('/pulse').catch(() => null);
-      setData({ runs, detail, market, pulse });
+      const signals = await api('/signals').catch(() => null);
+      setData({ runs, detail, market, pulse, signals });
+      // Schrijft Nova nog aan het rapport? Dan over een paar seconden opnieuw kijken.
+      clearTimeout(reportPoll.current);
+      if (signals?.reporter?.running || signals?.reporter?.queued) reportPoll.current = setTimeout(load, 5000);
       setError(null);
       return runs;
     } catch (e) {
@@ -25,7 +31,10 @@ export function DashboardPage() {
 
   useEffect(() => {
     load();
-    return () => clearTimeout(poll.current);
+    return () => {
+      clearTimeout(poll.current);
+      clearTimeout(reportPoll.current);
+    };
   }, []);
 
   const refresh = async () => {
@@ -48,7 +57,6 @@ export function DashboardPage() {
   };
 
   const run = data?.detail?.run;
-  const coins = Object.entries(run?.summary?.coins ?? {});
   const market = data?.market;
   const pulse = data?.pulse;
   const g = market?.global;
@@ -64,6 +72,8 @@ export function DashboardPage() {
       </button>
     </section>
     ${error && html`<p class="error">${error}</p>`}
+    <${SignalsCard} data=${data ? (data.signals ?? { signals: [] }) : null} />
+    <${ReportCard} data=${data?.signals} />
 
     <section class="card">
       <h2>Laatste analyse-ronde</h2>
@@ -181,30 +191,5 @@ export function DashboardPage() {
           `}
     </section>
 
-    <section class="card">
-      <h2>Munten</h2>
-      ${coins.length === 0
-        ? html`<p class="muted">
-            Nog geen scores. Marktdata (Radar), technische analyse (Trendline) en nieuws/sentiment (Pulse) draaien vanaf de eerste ronde; het advies (KOPEN OVERWEGEN / WACHTEN / VERMIJDEN) in fase 4. Tot dan toont
-            Nova bewust niets, in plaats van cijfers te verzinnen.
-          </p>`
-        : html`<div class="table-wrap">
-            <table>
-              <thead>
-                <tr><th>Munt</th><th>Voorlopige score</th><th>Betrouwbaarheid</th><th>Ontbreekt</th></tr>
-              </thead>
-              <tbody>
-                ${coins.map(
-                  ([sym, c]) => html`<tr>
-                    <td><strong>${sym}</strong></td>
-                    <td class=${c.score > 0 ? 'pos' : c.score < 0 ? 'neg' : ''}>${c.score}</td>
-                    <td>${Math.round(c.confidence * 100)}%</td>
-                    <td class="muted">${c.missing.join(', ') || '—'}</td>
-                  </tr>`,
-                )}
-              </tbody>
-            </table>
-          </div>`}
-    </section>
   `;
 }

@@ -47,6 +47,10 @@ export default {
   // (en dat wordt getoond in de UI).
   dependsOn: ['radar'],
 
+  // Optioneel: agents die (als ze in de ronde zitten) eerst moeten draaien, maar waarvan
+  // het falen deze agent NIET overslaat. Mislukt er één, dan is context.results.<naam> null.
+  // optionalDeps: ['pulse'],
+
   // true = gebruikt Ollama → gaat in de AI-wachtrij.
   usesAI: false,
 

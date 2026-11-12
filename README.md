@@ -48,8 +48,10 @@ docker compose exec ollama ollama pull gemma3:4b
 ```
 
 `gemma3:4b` (±3,3 GB) is het voorlopige standaardmodel voor tekst én vision (het kan
-grafiekfoto's lezen). In fase 4 worden 2–3 kleine modellen getest op snelheid en kwaliteit
-van de Nederlandse uitleg; het beste wordt dan de standaard.
+grafiekfoto's lezen). **Nog niet gebenchmarkt**: test na installatie gerust ook bv. `qwen2.5:3b` of
+`llama3.2:3b` en kijk op het Dashboard bij "Rapport van Nova" hoe vaak de uitleg als *geschreven door Nova (AI)*
+of als *automatische tekst* (afgekeurd/fout) verschijnt. Draait Ollama niet, dan werkt alles gewoon met automatische
+teksten.
 
 ### Caddy
 
@@ -163,6 +165,27 @@ sleutels slaat Pulse die bron over en meldt dat op het Dashboard.
 - Mention-spikes en de pump & dump-waarschuwing hebben minstens 3 dagen geschiedenis nodig.
 - Telegram is nog niet ondersteund.
 
+## Het scoringsmodel (advies)
+
+Het advies **KOPEN OVERWEGEN / WACHTEN / VERMIJDEN** komt altijd uit vaste regels in code, nooit uit de AI.
+Alle knoppen staan in `config/scoring.yaml` (met uitleg in commentaar):
+
+1. **Basisscore** = gewogen gemiddelde van de deelscores van Radar, Trendline, Pulse (en eigen agents).
+   Gewicht per agent op de Agents-pagina × betrouwbaarheid van die agent. Ontbrekende agents verlagen de betrouwbaarheid.
+2. **Risico** (Sentinel, 0–1): volatiliteit, liquiditeit, meme-status, BTC-trend, Fear & Greed, unlocks, macro-events,
+   pump & dump, extreme beweging. **Eindscore** = basisscore − risico × `risk.penalty` × gewicht van Sentinel.
+3. **Advies**: risico ≥ `forceAvoid` → VERMIJDEN · score ≤ `avoid` → VERMIJDEN · score ≥ `buy` → KOPEN OVERWEGEN,
+   **behalve** als de betrouwbaarheid te laag is, het risico ≥ `blockBuy`, er geen technische analyse is of het
+   risico/rendement onder `minRewardRisk` ligt (dan WACHTEN) · anders WACHTEN.
+4. **Niveaus** (uit ATR + steun/weerstand van Trendline): instapzone, stop-loss, doelen, invalidatie en horizon.
+
+Bij elke munt staat onder "Waarom dit advies" welke regel besliste en hoeveel elke agent bijdroeg.
+
+**Rapport van Nova**: na elke volledige ronde (niet erin, dus de ronde wacht er niet op) schrijft Ollama een
+overzicht en voor maximaal `report.maxCoinReports` opvallende munten een korte uitleg. Elk antwoord wordt
+gecontroleerd op verzonnen cijfers en een ander advies; mislukt dat twee keer, dan verschijnt een automatische tekst.
+Is een score nauwelijks veranderd, dan wordt de vorige uitleg hergebruikt.
+
 ## Zelf een agent maken
 
 Elke agent is **één bestand** in `src/agents/`. Nova laadt automatisch elk `.js`-bestand in die map
@@ -227,7 +250,8 @@ Elke agent is **één bestand** in `src/agents/`. Nova laadt automatisch elk `.j
 | `description`, `icon` | ✔ | getoond in de UI |
 | `run(context)` | ✔ | async functie, geeft `{ coins, meta }` terug |
 | `schedule` | | cron (Europe/Brussels) om zelfstandig te draaien, of `null` |
-| `dependsOn` | | agents die eerst klaar moeten zijn |
+| `dependsOn` | | agents die eerst klaar moeten zijn (mislukt er één → deze agent wordt overgeslagen) |
+| `optionalDeps` | | agents die eerst draaien als ze in de ronde zitten; mislukken ze, dan krijg je `null` |
 | `usesAI` | | `true` → via de AI-wachtrij (één AI-taak tegelijk) |
 | `timeoutMs` | | max. duur, standaard `AGENT_TIMEOUT_MS` |
 | `defaultWeight` | | startgewicht 0–5, standaard 0.2 |
@@ -251,7 +275,7 @@ src/
   auth/                           wachtwoorden, sessies, CSRF, rate limiting
   core/                           Nova (orchestrator), agent-contract/-loader, AI-wachtrij, planner
   agents/                         plug-in agents (+ _template.js)
-  scoring/                        combinatie van deelscores (volledig model in fase 4)
+  scoring/                        signaal-engine (engine.js), niveaus (tradeLevels.js), basisscore (aggregate.js)
   llm/                            Ollama-client
   routes/                         API-routes
 public/                           PWA zonder build-stap (Preact + htm)
