@@ -10,9 +10,9 @@ const parse = (s, fallback) => {
 export function createSignalsRepo(db) {
   const insert = db.prepare(`INSERT OR REPLACE INTO signals
     (run_id, coin, ts, price, advice, score, base_score, confidence, risk, horizon, levels_json, pros_json, cons_json,
-     warnings_json, why_json, contributors_json, model_version)
+     warnings_json, why_json, contributors_json, model_version, features_json)
     VALUES (@runId, @coin, @ts, @price, @advice, @score, @baseScore, @confidence, @risk, @horizon, @levels, @pros, @cons,
-     @warnings, @why, @contributors, @modelVersion)`);
+     @warnings, @why, @contributors, @modelVersion, @features)`);
   const forRun = db.prepare('SELECT * FROM signals WHERE run_id = ? ORDER BY id');
   const latestRunId = db.prepare('SELECT run_id FROM signals ORDER BY ts DESC, id DESC LIMIT 1').pluck();
   const history = db.prepare('SELECT * FROM signals WHERE coin = ? ORDER BY ts DESC LIMIT ?');
@@ -62,6 +62,7 @@ export function createSignalsRepo(db) {
             why: JSON.stringify(s.why),
             contributors: JSON.stringify(s.contributors),
             modelVersion: s.modelVersion,
+            features: s.features ? JSON.stringify(s.features) : null,
           });
       })(signals);
       return signals.length;

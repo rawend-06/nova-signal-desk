@@ -29,7 +29,7 @@ export function signalMessage(s, levels) {
   return lines.join('\n');
 }
 
-export function createAlerts({ notifier, signalsRepo, runsRepo, config, monitor = null, timezone = 'Europe/Brussels' }) {
+export function createAlerts({ notifier, signalsRepo, runsRepo, config, monitor = null, timezone = 'Europe/Brussels', learningRepo = null }) {
   const levels = config.scoring.confidenceLevels;
 
   /** Na een volledige ronde: nieuwe sterke signalen en pump & dump-waarschuwingen. */
@@ -78,6 +78,9 @@ export function createAlerts({ notifier, signalsRepo, runsRepo, config, monitor 
       const risky = signals.filter((s) => (s.warnings ?? []).length && s.advice !== ADVICE.AVOID).slice(0, 3);
       for (const s of risky) lines.push(`⚠️ ${s.coin}: ${s.warnings[0]}`);
     }
+    // Fase 8: nieuw geleerd model in het afgelopen etmaal?
+    const learned = (learningRepo?.listVersions(5) ?? []).filter((v) => v.source === 'leren' && now - v.createdAt < 24 * HOUR);
+    for (const v of learned) lines.push(`\n🧠 Nova heeft iets geleerd: modelversie v${v.id} (${v.changes.length} aanpassing(en)). Uitleg en terugzetten op de pagina "Geleerd".`);
     const problems = monitor?.last()?.filter((c) => c.level === 'bad') ?? [];
     lines.push(problems.length ? `\n🔴 ${problems.length} probleem/problemen met de app: ${problems.map((p) => p.label).join(', ')}` : '\n🟢 De app zelf draait goed.');
     lines.push('', FOOTER);

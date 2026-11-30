@@ -5,11 +5,15 @@
 //   eindscore   = basisscore − risico × risk.penalty × gewicht(risico-agent)
 //   betrouwbaarheid = dekking (welke agents bijdroegen) × (1 − risico × risk.confidenceCut)
 //   advies      = drempels + harde regels; elke regel die het advies bepaalt staat in `why`.
+// Fase 8: het geleerde model (vermenigvuldigers per munttype × marktfase) past de agent-gewichten per munt
+// aan; elk signaal bewaart zijn kenmerken zodat de leer-job het later kan narekenen.
 import { aggregateScores } from './aggregate.js';
 import { tradeLevels } from './tradeLevels.js';
+import { btcTrendOf, coinType, marketPhase, multiplierFor } from '../learning/segments.js';
+import { buildFeatures } from '../learning/features.js';
 
 export const ADVICE = Object.freeze({ BUY: 'KOPEN OVERWEGEN', WAIT: 'WACHTEN', AVOID: 'VERMIJDEN' });
-export const MODEL_VERSION = 'v1';
+const START_MODEL = Object.freeze({ id: 1, version: 'v1', params: { multipliers: {} } });
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const round = (v, d = 1) => Math.round(v * 10 ** d) / 10 ** d;
@@ -42,15 +46,29 @@ function pickReasons(lists, n) {
  * @param {Record<string, number>} p.weights  gewicht per deelnemende agent (ook mislukte)
  * @param {{symbol:string, meme?:boolean}[]} p.coinsConfig
  * @param {object} p.scoring  config/scoring.yaml
+ * @param {{id:number, version:string, params:object}} [p.model]  actief geleerd model (fase 8)
  * @returns {object[]} één signaal per munt met minstens één bijdragende agent
  */
-export function buildSignals({ results, weights, coinsConfig, scoring }) {
+export function buildSignals({ results, weights, coinsConfig, scoring, model = START_MODEL }) {
   const riskName = scoring.riskAgent;
   const T = scoring.thresholds;
   const R = scoring.risk;
   const baseResults = Object.fromEntries(Object.entries(results).filter(([n]) => n !== riskName));
   const baseWeights = Object.fromEntries(Object.entries(weights).filter(([n]) => n !== riskName));
-  const agg = aggregateScores(baseResults, baseWeights);
+
+  // Segment per munt (munttype × marktfase) en de geleerde vermenigvuldigers voor dat segment.
+  const btcTrend = btcTrendOf(results[scoring.levelsAgent]?.coins);
+  const phase = marketPhase(btcTrend);
+  const memeOf = new Map(coinsConfig.map((c) => [c.symbol, !!c.meme]));
+  const segmentOf = (coin) => ({ type: coinType(memeOf.get(coin)), phase, btcTrend });
+  const weightsForCoin = (coin) =>
+    Object.fromEntries(
+      Object.entries(baseWeights).map(([name, w]) => [
+        name,
+        Math.round(Math.min(scoring.maxAgentWeight, w * multiplierFor(model.params, coinType(memeOf.get(coin)), phase, `agent.${name}`)) * 1000) / 1000,
+      ]),
+    );
+  const agg = aggregateScores(baseResults, baseWeights, weightsForCoin);
 
   const riskPlanned = riskName in weights && weights[riskName] > 0;
   const riskWeight = clamp(weights[riskName] ?? 0, 0, scoring.maxAgentWeight);
@@ -137,7 +155,8 @@ export function buildSignals({ results, weights, coinsConfig, scoring }) {
       why,
       contributors: a.contributors,
       missing: a.missing,
-      modelVersion: MODEL_VERSION,
+      modelVersion: model.version,
+      features: buildFeatures({ coin, segment: segmentOf(coin), contributors: a.contributors, baseWeights, results, scoring, riskWeight: risk != null ? riskWeight : null }),
     });
   }
   return signals.sort((x, y) => order.get(x.coin) - order.get(y.coin));

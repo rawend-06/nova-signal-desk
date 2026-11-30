@@ -3,9 +3,9 @@
 > Lees dit bestand eerst bij elke nieuwe sessie. Volledige opdracht: `NOVA_PROMPT_NIEUW.md`.
 
 ## Status
-- **Fase 0 t/m 7 en fase B (back-ups) zijn klaar**, plus de hartslag-bewaking uit fase 14 (punt 3) (2026-11-30). Volgende: fase 8 (wacht op go).
+- **Fase 0 t/m 8 en fase B (back-ups) zijn klaar**, plus de hartslag-bewaking uit fase 14 (punt 3) (2026-11-30). Volgende: fase 9 (wacht op go).
 - **Deploy (2026-11-30):** de app is van de server gehaald en komt er pas weer op als alles klaar is. Controles op de server (Docker, Litestream, Ollama, Telegram) wachten dus tot dan; bij die nieuwe installatie de README volgen (incl. rechten op de snapshotmap).
-- Tests: `npm test` → 228/228 groen (o.a. back-ups, retentie, herstel, Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`, uitkomsten, trefkans vs. toeval, checker, backtest, overzicht, muntdetail + grafiekdata, agent-paneel, chat, Telegram, meldingen, bewaking).
+- Tests: `npm test` → 244/244 groen (o.a. zelflerend systeem, back-ups, retentie, herstel, Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`, uitkomsten, trefkans vs. toeval, checker, backtest, overzicht, muntdetail + grafiekdata, agent-paneel, chat, Telegram, meldingen, bewaking).
 
 ## Afgerond
 - [x] Voorstel structuur, database-schema en faseplan (akkoord gekregen).
@@ -21,6 +21,15 @@
   - UI (PWA-shell, Preact+htm zonder build): login, Dashboard (laatste ronde, ontbrekende agents, "Nu vernieuwen"), Agents-pagina (aan/uit, gewicht, laatst gedraaid, duur, fouten, laadfouten), Systeem-pagina (RAM, schijf, Ollama, AI-wachtrij, taken 🟢🟠🔴); disclaimer op elke pagina; mobiel getest (375 px)
   - Docker: multi-stage `Dockerfile` (non-root, healthcheck), `docker-compose.yml` (app op 127.0.0.1, read-only fs; ollama zonder poorten met 6g/3 cpus + NUM_PARALLEL=1/MAX_LOADED_MODELS=1/KEEP_ALIVE=5m; litestream-sidecar), `docker/litestream.yml`
   - README: installatie, Caddy, beveiligingscontroles (Ollama-poort), audit, Litestream-herstel, "Zelf een agent maken"
+
+- [x] **Fase 8 — Zelflerend systeem**
+  - **Kenmerken per signaal** (migratie `009_learning.sql`, kolom `signals.features_json`, ±0,7 kB): deelscore/betrouwbaarheid/gewicht per agent, Trendline-factoren per timeframe, risicofactoren + Sentinel-gewicht, munttype, marktfase, en losse metingen (F&G, sentiment, mention-ratio, RSI 1d, 7d-verandering). Zo kan een oud signaal later **exact nagerekend** worden met andere gewichten (`learning/features.js` → `simulateScore`, getest tegen de echte engine met en zonder geleerd model), ook nadat `agent_results` na 30 dagen opgeschoond is. Oudere signalen (zonder kenmerken) tellen niet mee
+  - **Geleerd model = vermenigvuldigers** op bestaande gewichten (`learning/segments.js`): `agent.<naam>` (radar, trendline, pulse én elke nieuwe agent), `trend.<factor>` (trend, structuur, momentum/RSI, MACD, Bollinger, divergentie, volume, niveaus) en `risk.<factor>` (alle 9 Sentinel-factoren). Per segment `alle` → `groot`/`meme` → `<type>|<stijgend|dalend|zijwaarts>`; opzoeken van specifiek naar algemeen. Marktfase uit de BTC-trend op 1d (zelfde bron als Sentinel). Toegepast in de signaal-engine (agent-gewichten per munt), Trendline (`analyzeTimeframe(..., { weights })`, gedeelde `scoreFromFactors`/`combineTfScores`) en Sentinel (factorgewichten, max. 1). `context.model` voor agents
+  - **Leer-job** (`learning/learner.js`, pure functie; `leren.nachtelijk`, `LEARNING_CRON` = 03:00): uitkomst op 72 u; per munt max. één signaal per 72 u (uitdunnen); rangcorrelatie (Spearman, gewogen) met het rendement, voor risicofactoren met de max. daling. Stap bij |t| ≥ 2 (halve stap; volle stap vanaf t = 3), "weinig voorspellend" (halve stap omlaag) enkel met ≥ 60 metingen én samenhang + 1 standaardfout < 0,10. ±10 % per keer, grenzen ×0,25–×2,5, min. 30 metingen per segment, daarna min. 30 nieuwe metingen. Specifieker segment krijgt alleen een eigen waarde als het afwijkt van het algemenere (anders erven). **Walk-forward:** leren op oudste 70 %, toetsen op nieuwste 30 % (leer-signalen waarvan het venster in de toets loopt vallen weg); enkel overnemen als de samenhang score↔rendement op de toets strikt beter is. Alles instelbaar in `scoring.yaml` → `learning` (gevalideerd, horizon moet een gemeten horizon zijn)
+  - **Feedback** 👍/👎 + opmerking (≤ 280 tekens) per signaal (`feedback`-tabel, `PUT/DELETE /api/feedback/:signalId`); telt als nep-meting met gewicht 0,3 (samen max. de helft van de echte metingen), alleen voor richting-knoppen, nooit in de toets
+  - **Versies** (`model_versions`, startmodel v1 via de migratie; signalen dragen `v<id>`): nieuwe versie bij overname; **terugzetten** = nieuwe versie met de gewichten van een oude (bevestiging + CSRF), daarna wacht hij op nieuwe metingen. **Pauzeren** via `settings`. Elke run in `learning_log` (365 dagen) met metingen per segment
+  - **Pagina "Geleerd"** (🧠, `#/geleerd`, `GET /api/learning`): huidig model met uitleg in gewone taal (zinnen uit de cijfers, geen AI) en tabel van aanpassingen, laatste run + toetsresultaat, "Nu leren", pauzeren, "Wat is voorspellend?" per segment, alle versies met terugzetknop, jouw feedback, logboek, "Hoe leert Nova?". Muntpagina: duimpjes bij het signaal en eerdere signalen, modelversie. Agents-pagina: geleerde vermenigvuldiger. Telegram-melding bij een nieuw model + regel in de dagelijkse samenvatting; chat kent "wat heb je geleerd". Service worker-cache → `nova-shell-v5`
+  - In de browser getest met wegwerpdata (1000 nepsignalen): overname (15 aanpassingen), uitleg, factortabel, terugzetten (UI), feedback met opmerking, Agents-pagina, mobiel (375 px)
 
 - [x] **Fase B — Back-ups**
   - `backup/snapshot.js`: SQLite backup-API → tijdelijk bestand → `journal_mode=DELETE` (één bestand) → `integrity_check` → pas dan de definitieve naam. Map `BACKUP_DIR` (Docker: `/backups` ← `BACKUP_PATH`), taak `backup.dagelijks` (`BACKUP_CRON`, 04:00), inhaalback-up bij de start als de laatste > 26 u oud is
@@ -93,7 +102,7 @@
   - Fallback-candles (zonder volume, ±48 1h / ±180 4h / ±30 1d) zijn te weinig voor EMA200 en deels voor Trendline (min. 60): die munten krijgen dan een waarschuwing of geen technische score
 
 ## Nog te doen
-- [ ] Fase 8 t/m 13, fase 14 zonder punt 3 (paper trading, verlieslimiet, PWA + Web Push + offline)
+- [ ] Fase 9 t/m 13, fase 14 zonder punt 3 (paper trading, verlieslimiet, PWA + Web Push + offline)
 
 ## Openstaand / niet geverifieerd
 - **Fase B — niet geverifieerd of beperkingen:**
@@ -150,8 +159,20 @@
   - Meldingen alleen bij jou (één chat-id), geen meldingsvoorkeuren per soort in de UI (alleen via `.env`/code); Web Push komt in fase 14
   - Systeem-pagina bekeken in de browser met nepdata (🟠 voor bron en Ollama, meldingenlijst, testknop uitgeschakeld zonder Telegram); 🔴-weergave alleen via tests
 
+- **Fase 8 — wat niet gedaan is, afwijkingen en beperkingen:**
+  - **Niet met echte data getest**: er zijn nog geen live signalen met kenmerken. Pas na ±1–3 weken live draaien (72 u-uitkomsten, 30 per segment na uitdunnen, plus een toetsset) kan de leer-job iets doen; tot dan "te weinig data" (bedoeld). Het gedrag op echte, ruisige cryptodata (hoe vaak overgenomen/afgewezen, hoeveel aanpassingen) is onbekend
+  - **Drempels** (`buy: 35`, `minConfidence`) worden niet geleerd, alleen gewichten (opdracht: "gewichten"). De vraag uit fase 5 of `buy: 35` te streng is, staat dus nog open; de pagina "Wat is voorspellend?" helpt daarbij
+  - **Methode:** rangcorrelatie + kleine stappen i.p.v. logistische regressie (opdracht noemde dat als voorbeeld). Reden: past bij "vermenigvuldiger ±10 %", robuust tegen uitschieters (meme coins), uitlegbaar als één getal per factor
+  - De toets meet de samenhang tussen eindscore en rendement, niet de trefkans van het advies (daarvoor zijn er te weinig KOPEN OVERWEGEN). Het huidige model kan op een deel van de toetsdata al geleerd hebben (bevoordeelt het oude model = voorzichtig)
+  - Signalen op hetzelfde moment zijn niet onafhankelijk; t-waarden zijn daardoor te optimistisch. Tegenwicht: uitdunnen, t ≥ 2, walk-forward en ±10 %
+  - Opslag: ±0,7 kB extra per signaal (26 munten × 24 rondes ≈ 0,4 MB/dag ≈ 160 MB/jaar). Signalen worden nooit opgeschoond; later eventueel kenmerken van signalen > 1 jaar oud wissen
+  - Een nieuwe agent groeit met max. 10 %/keer (0,2 → 1,0 duurt ±17 succesvolle runs met telkens 30 nieuwe metingen). Bewust traag
+  - Radar-drempels (fase 12) en hype-lanceringen (fase 13) leren nog niet mee: die fasen bestaan nog niet
+  - "Leren" verandert de Trendline-score van een munt voor de signalen, maar de los berekende 1d-indicatoren op de muntpagina (`/api/coins`) gebruiken de standaardgewichten
+
 ## Notities voor volgende sessie
-- Trendline-scoring (gewichten in `FACTOR_WEIGHTS`, `TF_WEIGHTS` in `technical.js`) is een eerste inschatting, nog niet gebacktest; fase 5 en 8 stellen dat bij. RSI oversold/overbought telt bewust mild mee (max ±0,5) zodat de trend domineert.
+- Trendline-scoring (gewichten in `FACTOR_WEIGHTS`, `TF_WEIGHTS` in `technical.js`) is een eerste inschatting, nog niet gebacktest; de leer-job (fase 8) stelt de factorgewichten bij via vermenigvuldigers (niet de constanten zelf).
+- Leer-job handmatig: knop "Nu leren" op de pagina Geleerd (of `POST /api/learning/run`). RSI oversold/overbought telt bewust mild mee (max ±0,5) zodat de trend domineert.
 - Starten lokaal: `DATA_DIR=<map> COOKIE_SECURE=false OLLAMA_URL=http://127.0.0.1:11434 node src/server.js`
 - Backtest: `npm run backtest -- --coins BTC,ETH --days 730` (haalt publieke Binance-data op, geen sleutel).
 - Tests gebruiken in-memory SQLite (`test/helpers.js` → `makeContext`).
@@ -299,7 +320,7 @@ export default {
 - Fase 5: `signal_outcomes`, `backtests`
 - Fase 6: `chat_messages`
 - Fase 7: `notifications` (dedup), `push_subscriptions`
-- Fase 8: `model_versions` (gewichten, metrics, actief, uitleg NL), `learning_log`, `feedback`
+- Fase 8: `model_versions` (gewichten, metrics, actief, uitleg NL), `learning_log`, `feedback`, kolom `signals.features_json`
 - Fase 10–11: `transactions` (koop/verkoop, EUR, fee, notitie), `position_settings` (stop/doel/trailing), `position_status`, `journal_evals`, `watchlist`, `alerts`, `weekly_reports`
 - Fase 12–13: `scam_checks`, `radar_tokens`, `hype_tokens`
 - Fase 14: `paper_accounts`, `paper_trades`, `loss_limits`

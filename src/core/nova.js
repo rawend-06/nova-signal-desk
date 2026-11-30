@@ -29,6 +29,7 @@ export function createNova({
   pulseRepo = null,
   signalsRepo = null,
   reporter = null,
+  learning = null,
   sources = null,
   config,
   log,
@@ -43,6 +44,14 @@ export function createNova({
     // Agents zonder eigen defaultWeight starten met newAgentWeight uit config/scoring.yaml.
     const def = agent.defaultWeightExplicit === false ? (config?.scoring?.newAgentWeight ?? agent.defaultWeight) : agent.defaultWeight;
     return { enabled: s ? !!s.enabled : true, weight: s ? s.weight : def };
+  }
+
+  /** Geleerde vermenigvuldigers voor een agent (fase 8), per segment waar iets geleerd is. */
+  function learnedFor(name) {
+    const m = learning?.activeModel()?.params?.multipliers ?? {};
+    const out = {};
+    for (const [seg, knobs] of Object.entries(m)) if (Number.isFinite(knobs[`agent.${name}`])) out[seg] = knobs[`agent.${name}`];
+    return out;
   }
 
   function listAgents() {
@@ -60,6 +69,7 @@ export function createNova({
         defaultWeight: a.defaultWeight,
         enabled: s.enabled,
         weight: s.weight,
+        learned: learnedFor(a.name),
         running: current?.statuses.get(a.name) === 'running',
         lastRun: runsRepo.lastAgentRun(a.name),
         lastError: runsRepo.lastAgentError(a.name),
@@ -137,7 +147,9 @@ export function createNova({
   async function execute(runId, plan, disabled, coins, full) {
     const statuses = current.statuses;
     const results = {};
-    const ctxBase = Object.freeze({ runId, coins, config, now: Date.now(), candles: candlesRepo, market: marketRepo, pulse: pulseRepo, sources });
+    // Het geleerde model (fase 8) geldt voor de hele ronde, ook als de leer-job intussen een nieuwe versie maakt.
+    const model = learning?.activeModel() ?? undefined;
+    const ctxBase = Object.freeze({ runId, coins, config, now: Date.now(), candles: candlesRepo, market: marketRepo, pulse: pulseRepo, sources, model });
 
     for (const name of disabled) {
       statuses.set(name, 'disabled');
@@ -160,7 +172,7 @@ export function createNova({
     let signals = null;
     if (full && signalsRepo) {
       // Volledige ronde: het scoringsmodel maakt per munt een signaal (advies, niveaus, redenen).
-      signals = buildSignals({ results, weights, coinsConfig: config.coins.coins, scoring: config.scoring });
+      signals = buildSignals({ results, weights, coinsConfig: config.coins.coins, scoring: config.scoring, model });
       signalsRepo.saveRun(runId, Date.now(), signals);
     }
     const summary = {

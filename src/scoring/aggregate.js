@@ -10,15 +10,17 @@
  * @param {Record<string, {coins: Record<string, {score:number, confidence:number}>}>} resultsByAgent
  *        alleen de agents die geslaagd zijn
  * @param {Record<string, number>} weights gewicht van elke agent die had moeten bijdragen (ook mislukte)
+ * @param {(coin: string) => Record<string, number>} [weightsForCoin]  optioneel: eigen gewichten per munt
+ *        (bv. met de geleerde vermenigvuldigers van fase 8); anders geldt `weights` voor elke munt
  */
-export function aggregateScores(resultsByAgent, weights) {
-  const expected = Object.entries(weights).filter(([, w]) => w > 0);
-  const totalWeight = expected.reduce((s, [, w]) => s + w, 0);
+export function aggregateScores(resultsByAgent, weights, weightsForCoin = null) {
   const coins = new Set();
   for (const r of Object.values(resultsByAgent)) for (const c of Object.keys(r?.coins ?? {})) coins.add(c);
 
   const out = {};
   for (const coin of [...coins].sort()) {
+    const expected = Object.entries(weightsForCoin ? weightsForCoin(coin) : weights).filter(([, w]) => w > 0);
+    const totalWeight = expected.reduce((s, [, w]) => s + w, 0);
     let num = 0;
     let den = 0;
     const contributors = [];

@@ -9,6 +9,9 @@
 //
 // Contract: score = −risico × 100 (Sentinel geeft alleen aftrek, nooit een koopsignaal); het scoringsmodel
 // gebruikt `factors.risk` rechtstreeks en telt Sentinel niet mee in het gemiddelde van de andere agents.
+// Fase 8: het geleerde model (context.model) kan het gewicht van elke risicofactor per munttype en
+// marktfase bijstellen (nooit boven 1).
+import { coinType, marketPhase, multiplierFor, RISK_KEYS } from '../learning/segments.js';
 
 const DAY = 864e5;
 const TF_TO_DAILY = { '1d': 1, '4h': Math.sqrt(6), '1h': Math.sqrt(24) }; // ATR omrekenen naar "per dag"
@@ -147,6 +150,14 @@ export default {
       context.log?.warn('Events niet leesbaar', { err });
     }
 
+    const phase = marketPhase(btcTrend);
+    const params = context.model?.params;
+    const cfgFor = (meme) => {
+      const type = coinType(meme);
+      const factors = Object.fromEntries(RISK_KEYS.map((k) => [k, Math.min(1, cfg.factors[k] * multiplierFor(params, type, phase, `risk.${k}`))]));
+      return { ...cfg, factors };
+    };
+
     const coins = {};
     for (const c of config.coins.coins) {
       if (!context.coins.includes(c.symbol)) continue;
@@ -163,7 +174,7 @@ export default {
         events,
         pumpDump: pulseCoins ? (pulseCoins[c.symbol]?.factors?.pump_dump ?? 0) === 1 : null,
         now,
-        cfg,
+        cfg: cfgFor(c.meme),
       });
       const total = a.known.length + a.unknown.length;
       coins[c.symbol] = {

@@ -14,6 +14,7 @@ const INTENTS = {
   overview: /\b(markt|overzicht|alle munten|welke|beste|slechtste|top|kopen|vermijden|wachten|vandaag|nu|signalen?)\b/i,
   accuracy: /\b(accura\w*|nauwkeurig\w*|trefkans|track ?record|klopt|betrouwbaar\w*|toeval|backtest|gelijk)\b/i,
   agents: /\b(agents?|persona|personas|radar|trendline|pulse|sentinel)\b/i,
+  learning: /\b(geleerd|leert|leren|leer-?job|aangepast|gewichten|modelversie)\b/i,
 };
 const MAX_COINS = 3;
 const pctOf = (v) => (v == null ? null : Math.round(v * 100));
@@ -21,7 +22,7 @@ const riskWord = (r) => (r == null ? 'onbekend' : r >= 0.7 ? 'hoog' : r >= 0.4 ?
 const ageMin = (ts) => (ts ? Math.max(0, Math.round((Date.now() - ts) / 60_000)) : null);
 
 export function createChatContext(ctx) {
-  const { config, signalsRepo, reportsRepo, marketRepo, runsRepo, candlesRepo, outcomesRepo } = ctx;
+  const { config, signalsRepo, reportsRepo, marketRepo, runsRepo, candlesRepo, outcomesRepo, learningRepo } = ctx;
   const coins = config.coins.coins;
   const matcher = createTickerMatcher(coins);
   const lowerSymbols = new Map(coins.map((c) => [c.symbol.toLowerCase(), c.symbol]));
@@ -148,6 +149,17 @@ export function createChatContext(ctx) {
       data.trackRecord = trackRecord();
       used.push('track record');
     }
+    if (learningRepo && INTENTS.learning.test(message)) {
+      const v = learningRepo.active();
+      const last = learningRepo.lastLog();
+      data.geleerd = {
+        actieveVersie: v ? `v${v.id}` : 'v1',
+        sinds: v ? new Date(v.createdAt).toISOString() : null,
+        uitleg: v?.summary ?? 'Startmodel.',
+        laatsteLeerRun: last ? { status: last.status, bericht: last.message, moment: new Date(last.ts).toISOString() } : null,
+      };
+      used.push('wat Nova geleerd heeft');
+    }
     if (INTENTS.agents.test(message)) {
       const panel = buildAgentPanel(ctx);
       data.agents = panel.agents.filter((a) => a.enabled).map((a) => ({ agent: a.name, conclusie: a.conclusion?.text, laatsteRun: a.lastRun?.status }));
@@ -179,6 +191,10 @@ export function dataAnswer({ data }) {
     lines.push(`Laatste ronde: ${c['KOPEN OVERWEGEN']}× KOPEN OVERWEGEN, ${c.WACHTEN}× WACHTEN, ${c.VERMIJDEN}× VERMIJDEN (${o.leeftijdMinuten} minuten geleden).`);
   } else if (o) lines.push(o.opmerking);
   if (data.trackRecord) lines.push(data.trackRecord.oordeel);
+  if (data.geleerd) {
+    lines.push(`Actief model: ${data.geleerd.actieveVersie}. ${data.geleerd.uitleg}`);
+    if (data.geleerd.laatsteLeerRun) lines.push(`Laatste leer-run: ${data.geleerd.laatsteLeerRun.bericht}`);
+  }
   for (const a of data.agents ?? []) lines.push(`${a.agent}: ${a.conclusie}`);
   if (data.markt?.fearGreed != null) lines.push(`Fear & Greed: ${data.markt.fearGreed} (${data.markt.fearGreedLabel}).`);
   return lines.join('\n') || 'Ik heb nog geen gegevens om op te antwoorden: er is nog geen analyse-ronde gedraaid.';

@@ -221,3 +221,26 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
   .chart { min-height: 280px; }
   .bubble { max-width: 100%; }
 }
+
+/* ── Fase 8: leren en feedback ── */
+.pre-line { white-space: pre-line; overflow-wrap: anywhere; }
+td.wrap { white-space: normal; min-width: 140px; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.fb { display: inline-flex; gap: 4px; }
+.fb-btn { appearance: none; border: 1px solid var(--border); background: var(--bg-2); border-radius: 999px; min-width: 40px; min-height: 36px; font-size: 1rem; cursor: pointer; filter: grayscale(1); opacity: 0.7; }
+.fb-btn.on { filter: none; opacity: 1; }
+.fb-btn.on.up { border-color: var(--good); background: rgba(62, 207, 142, 0.15); }
+.fb-btn.on.down { border-color: var(--bad); background: rgba(242, 109, 109, 0.15); }
+.fb-btn:disabled { cursor: default; }
+.fb-box { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 10px; }
+.fb-box p { margin: 6px 0 0; }
+.fb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fb-input { flex: 1; min-width: 180px; width: auto; }
+.learned { margin: 4px 0 0; }
+.learned-list { margin: 4px 0 8px; padding-left: 18px; display: grid; gap: 4px; }
+table.facts td.wrap { min-width: 0; }
+table.facts td:last-child { white-space: normal; }
+@media (max-width: 560px) {
+  table.facts th, table.facts td { padding-left: 6px; padding-right: 6px; }
+  table.facts .badge { white-space: normal; text-align: center; }
+}

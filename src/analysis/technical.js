@@ -11,14 +11,58 @@ const round = (v, d = 2) => (v == null ? null : Math.round(v * 10 ** d) / 10 ** 
 const fmt = (v) => (v >= 100 ? v.toFixed(0) : v >= 1 ? v.toFixed(2) : v.toPrecision(3));
 
 // Gewicht van elke deelfactor in de score van één timeframe (som = 1).
-const FACTOR_WEIGHTS = { trend: 0.3, structure: 0.15, momentum: 0.2, macd: 0.15, bands: 0.05, divergence: 0.05, volume: 0.05, levels: 0.05 };
+// De leer-job (fase 8) kan deze per munttype/marktfase bijstellen met een vermenigvuldiger (zie src/learning/).
+export const FACTOR_WEIGHTS = Object.freeze({ trend: 0.3, structure: 0.15, momentum: 0.2, macd: 0.15, bands: 0.05, divergence: 0.05, volume: 0.05, levels: 0.05 });
+export const FACTOR_KEYS = Object.keys(FACTOR_WEIGHTS);
+
+/**
+ * Score (-100…+100) van één timeframe uit de factoren (elk -1…+1). Ontbrekende factoren tellen niet mee.
+ * Gedeeld door de analyse en de leer-job, zodat die een oud signaal exact kan narekenen met andere gewichten.
+ * @param {Record<string, number|null|undefined>} f
+ * @param {Record<string, number>} [weights]  standaard FACTOR_WEIGHTS
+ */
+export function scoreFromFactors(f, weights = FACTOR_WEIGHTS) {
+  let wSum = 0;
+  let sum = 0;
+  for (const k of FACTOR_KEYS) {
+    const w = weights[k] ?? FACTOR_WEIGHTS[k];
+    if (f[k] == null || !(w > 0)) continue;
+    sum += w * clamp(f[k], -1, 1);
+    wSum += w;
+  }
+  return round(wSum > 0 ? clamp((sum / wSum) * 100, -100, 100) : 0, 1);
+}
+
+/**
+ * Combineert de scores van meerdere timeframes: gewogen gemiddelde (hogere timeframe zwaarder),
+ * versterkt of gedempt door de onderlinge overeenstemming.
+ * @param {Record<string, number>} scores  bv. { '1d': 40, '4h': 12 } (enkel beschikbare timeframes)
+ * @returns {null | { score: number, baseScore: number, agreement: number|null }}
+ */
+export function combineTfScores(scores) {
+  const entries = Object.entries(scores).filter(([tf, s]) => TF_WEIGHTS[tf] && Number.isFinite(s));
+  if (!entries.length) return null;
+  const wTotal = entries.reduce((s, [tf]) => s + TF_WEIGHTS[tf], 0);
+  const baseScore = entries.reduce((s, [tf, v]) => s + TF_WEIGHTS[tf] * v, 0) / wTotal;
+  // Overeenstemming: gewogen aandeel dat dezelfde kant op wijst (zwakke scores < 10 tellen niet mee).
+  const dirs = entries.filter(([, v]) => Math.abs(v) >= 10);
+  let agreement = null; // -1 (tegenstrijdig) … +1 (eensgezind)
+  if (entries.length >= 2 && dirs.length >= 2) {
+    const wDirs = dirs.reduce((s, [tf]) => s + TF_WEIGHTS[tf], 0);
+    const net = dirs.reduce((s, [tf, v]) => s + TF_WEIGHTS[tf] * Math.sign(v), 0);
+    agreement = (Math.abs(net) / wDirs) * 2 - 1;
+  }
+  const score = clamp(baseScore * (1 + 0.15 * (agreement ?? 0)), -100, 100);
+  return { score: round(score, 1), baseScore, agreement, dirs: dirs.map(([tf]) => tf) };
+}
 
 /**
  * @param {{ time:number, open:number, high:number, low:number, close:number, volume:number }[]} candles  oud → nieuw
  * @param {string} tf  '1h' | '4h' | '1d' (alleen voor de teksten)
+ * @param {{ weights?: Record<string, number> }} [opts]  gewichten van de factoren (standaard FACTOR_WEIGHTS)
  * @returns {null | { tf, price, indicators, trend, levels, divergence, factors, score, confidence, pros, cons, warnings }}
  */
-export function analyzeTimeframe(candles, tf = '1d') {
+export function analyzeTimeframe(candles, tf = '1d', { weights = FACTOR_WEIGHTS } = {}) {
   if (!Array.isArray(candles) || candles.length < MIN_CANDLES) return null;
 
   const closes = candles.map((c) => c.close);
@@ -146,14 +190,9 @@ export function analyzeTimeframe(candles, tf = '1d') {
   }
 
   // ── Score + betrouwbaarheid ──
-  let wSum = 0;
-  let sum = 0;
-  for (const [k, w] of Object.entries(FACTOR_WEIGHTS)) {
-    if (f[k] == null) continue;
-    sum += w * clamp(f[k], -1, 1);
-    wSum += w;
-  }
-  const score = wSum > 0 ? clamp((sum / wSum) * 100, -100, 100) : 0;
+  // Eerst afronden: de leer-job rekent later met dezelfde (opgeslagen) afgeronde factoren.
+  const factors = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, round(v, 3)]));
+  const score = scoreFromFactors(factors, weights);
 
   // Betrouwbaarheid: genoeg data + hoe eensgezind de belangrijkste factoren zijn.
   const main = [f.trend, f.structure, f.momentum, f.macd].filter((v) => v != null && Math.abs(v) > 0.05);
@@ -168,8 +207,8 @@ export function analyzeTimeframe(candles, tf = '1d') {
     trend: { structure: structure.trend, aboveEma200: hasEma200 ? price > ind.ema200 : null },
     levels,
     divergence,
-    factors: Object.fromEntries(Object.entries(f).map(([k, v]) => [k, round(v, 3)])),
-    score: round(score, 1),
+    factors,
+    score,
     confidence: round(confidence, 3),
     pros,
     cons,
@@ -189,21 +228,11 @@ export function combineTimeframes(byTf) {
   if (!entries.length) return null;
 
   const wTotal = entries.reduce((s, [tf]) => s + TF_WEIGHTS[tf], 0);
-  const baseScore = entries.reduce((s, [tf, a]) => s + TF_WEIGHTS[tf] * a.score, 0) / wTotal;
   const baseConf = entries.reduce((s, [tf, a]) => s + TF_WEIGHTS[tf] * a.confidence, 0) / wTotal;
-
-  // Overeenstemming: gewogen aandeel dat dezelfde kant op wijst als het totaal (zwakke scores tellen niet mee).
-  const dirs = entries.filter(([, a]) => Math.abs(a.score) >= 10);
-  let agreement = null; // -1 (tegenstrijdig) … +1 (eensgezind)
-  if (entries.length >= 2 && dirs.length >= 2) {
-    const wDirs = dirs.reduce((s, [tf]) => s + TF_WEIGHTS[tf], 0);
-    const net = dirs.reduce((s, [tf, a]) => s + TF_WEIGHTS[tf] * Math.sign(a.score), 0);
-    agreement = Math.abs(net) / wDirs; // 1 = allemaal gelijk, ~0 = verdeeld
-    agreement = agreement * 2 - 1;
-  }
+  const { score, baseScore, agreement, dirs: dirTfs } = combineTfScores(Object.fromEntries(entries.map(([tf, a]) => [tf, a.score])));
+  const dirs = entries.filter(([tf]) => dirTfs.includes(tf));
 
   const adj = agreement == null ? 0 : agreement;
-  const score = clamp(baseScore * (1 + 0.15 * adj), -100, 100);
   const confidence = clamp(baseConf * (1 + 0.2 * adj) * (entries.length === 1 ? 0.8 : 1), 0.05, 0.95);
 
   const pros = [];
@@ -235,7 +264,7 @@ export function combineTimeframes(byTf) {
   }
 
   return {
-    score: round(score, 1),
+    score,
     confidence: round(confidence, 3),
     pros: pros.slice(0, 8),
     cons: cons.slice(0, 8),

@@ -14,7 +14,8 @@
 //
 //  Een nieuwe agent start met een laag gewicht (defaultWeight, standaard 0.2):
 //  hij telt dus nog weinig mee tot de leer-job (fase 8) heeft gezien hoe voorspellend
-//  zijn deelscore echt is.
+//  zijn deelscore echt is. Is die voorspellend, dan stijgt zijn gewicht elke keer met
+//  hoogstens 10 % (zie de pagina "Geleerd"); werkt hij averechts, dan daalt het.
 //
 //  Belangrijk:
 //    • Gooi gerust een fout (throw) als iets misgaat: Nova vangt die op, toont hem
@@ -69,6 +70,8 @@ export default {
    * @param {object}   context.log      logger: log.info('tekst', { extra })
    * @param {AbortSignal} context.signal wordt afgebroken bij time-out
    * @param {number}   context.now      tijdstip van de ronde (ms)
+   * @param {object}   context.model    actief geleerd model { id, version, params } (fase 8);
+   *                                    meestal niet nodig: je gewicht wordt automatisch aangepast
    *
    * @returns {{ coins: Record<string, AgentCoinResult>, meta?: object }}
    *

@@ -94,3 +94,22 @@ accuracy:
   minSamples: 30        # onder dit aantal toont de app "te weinig data"
   significanceZ: 1.64   # drempel (±) voor "beter/slechter dan toeval"
   graceHours: 6         # zo lang wachten op ontbrekende candles
+
+# Zelflerend systeem (fase 8). Elke nacht (LEARNING_CRON, standaard 03:00) vergelijkt de leer-job de signalen
+# met wat de koers daarna deed en stelt de gewichten VOORZICHTIG bij — per munttype (groot/meme) en marktfase
+# (stijgend/dalend/zijwaarts, op basis van de BTC-trend). Het geleerde model is een vermenigvuldiger bovenop
+# de gewichten hier en op de Agents-pagina; elke versie wordt bewaard en is terug te zetten op de pagina "Geleerd".
+learning:
+  horizonHours: 72       # leren op de uitkomst na 72 u (moet een van de accuracy.horizons zijn)
+  minSamples: 30         # pas iets aanpassen vanaf 30 metingen in een categorie (munttype × marktfase)
+  minNewSamples: 30      # en pas opnieuw na 30 nieuwe metingen sinds de vorige aanpassing
+  maxStep: 0.10          # maximaal ±10 % per gewicht per keer
+  minMultiplier: 0.25    # een gewicht zakt nooit onder ¼ …
+  maxMultiplier: 2.5     # … en stijgt nooit boven 2,5× de ingestelde waarde
+  tMin: 2.0              # zo duidelijk moet een verband zijn (t-waarde; 2 ≈ 5 % kans dat het toeval is) — halve stap
+  tFull: 3.0             # vanaf deze t-waarde de volle stap
+  weakIc: 0.10           # met veel data (≥ 2× minSamples): als de samenhang zeker onder 0,10 ligt, een halve stap minder
+  testFraction: 0.3      # nieuwste 30 % van de metingen dient als toets (walk-forward), niet om van te leren
+  minTestSamples: 20     # minimaal aantal toets-signalen
+  minImprovement: 0      # het nieuwe model moet op de toets strikt beter scoren dan het oude
+  feedbackWeight: 0.3    # jouw duim omhoog/omlaag telt als 0,3 meting (en samen nooit meer dan de helft)

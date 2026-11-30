@@ -3,7 +3,10 @@
 // volume, trend, steun/weerstand en RSI-divergenties; daarna multi-timeframe-overeenstemming.
 // De berekeningen staan als pure functies in src/analysis/. De candles komen uit de tabel
 // `candles`, die Radar (fase 1) vult. Ontbreken ze, dan laat Trendline de munt weg (geen gokwerk).
-import { analyzeTimeframe, combineTimeframes } from '../analysis/technical.js';
+// Fase 8: het geleerde model (context.model) kan het gewicht van elke factor (trend, RSI, MACD, …) per
+// munttype en marktfase bijstellen. De factoren zelf veranderen niet, alleen hoe zwaar ze meetellen.
+import { analyzeTimeframe, combineTimeframes, scoreFromFactors, FACTOR_WEIGHTS, FACTOR_KEYS } from '../analysis/technical.js';
+import { coinType, marketPhase, multiplierFor } from '../learning/segments.js';
 
 const TIMEFRAMES = ['1h', '4h', '1d'];
 const TF_MS = { '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
@@ -28,7 +31,8 @@ export default {
     const levels = {};
     const noData = [];
 
-    for (const symbol of symbols) {
+    // 1. Alle analyses (de factoren hangen niet af van de gewichten).
+    const analyses = symbols.map((symbol) => {
       const byTf = {};
       const stale = [];
       for (const tf of TIMEFRAMES) {
@@ -37,7 +41,23 @@ export default {
         byTf[tf] = analysis;
         if (analysis && now - (rows[rows.length - 1].time + TF_MS[tf]) > STALE_FACTOR * TF_MS[tf]) stale.push(tf);
       }
+      return { symbol, byTf, stale };
+    });
 
+    // 2. Marktfase uit de BTC-trend, voor de geleerde gewichten per munttype × marktfase.
+    const params = context.model?.params;
+    const memeOf = new Map((context.config?.coins?.coins ?? []).map((c) => [c.symbol, !!c.meme]));
+    // Zelfde bron als Sentinel en de signaal-engine: de trendfactor van BTC op de dagkaart.
+    const phase = marketPhase(analyses.find((a) => a.symbol === 'BTC')?.byTf['1d']?.factors?.trend ?? null);
+    const weightsFor = (symbol) => {
+      const type = coinType(memeOf.get(symbol));
+      const mult = FACTOR_KEYS.map((k) => multiplierFor(params, type, phase, `trend.${k}`));
+      return mult.every((m) => m === 1) ? null : Object.fromEntries(FACTOR_KEYS.map((k, i) => [k, FACTOR_WEIGHTS[k] * mult[i]]));
+    };
+
+    for (const { symbol, byTf: raw, stale } of analyses) {
+      const w = weightsFor(symbol);
+      const byTf = w ? Object.fromEntries(Object.entries(raw).map(([tf, a]) => [tf, a && { ...a, score: scoreFromFactors(a.factors, w) }])) : raw;
       const combined = combineTimeframes(byTf);
       if (!combined) {
         noData.push(symbol);

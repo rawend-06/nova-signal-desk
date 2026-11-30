@@ -49,6 +49,7 @@ async function main() {
   scheduler.add('meldingen.dagelijks', env.DAILY_SUMMARY_CRON, () => ctx.alerts.dailySummary());
   scheduler.add(SELF, '* * * * *', () => ctx.monitor.tick());
   scheduler.add('accuracy.uitkomsten', '*/30 * * * *', () => ctx.outcomeChecker.check());
+  scheduler.add('leren.nachtelijk', env.LEARNING_CRON, () => ctx.learning.run({ trigger: 'planning' }));
   scheduler.add('onderhoud.opschonen', '17 * * * *', () => {
     const sessions = ctx.sessionsRepo.purgeExpired();
     const attempts = ctx.loginAttemptsRepo.purgeOlderThan(Date.now() - 7 * 864e5);
@@ -58,6 +59,7 @@ async function main() {
     const reports = ctx.reportsRepo.purgeOlderThan(Date.now() - 90 * 864e5);
     const chat = ctx.chatRepo.purgeOlderThan(Date.now() - 90 * 864e5);
     ctx.notificationsRepo.purgeOlderThan(Date.now() - 90 * 864e5);
+    ctx.learningRepo.purgeLogOlderThan(Date.now() - 365 * 864e5); // modelversies en feedback blijven altijd
     log.debug('Opgeschoond', { sessions, attempts, runs, market, pulse, reports, chat });
   });
 

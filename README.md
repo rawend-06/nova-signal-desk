@@ -283,6 +283,42 @@ docker compose run --rm app node scripts/backtest.js --save
 Beperkingen: zonder sentiment en zonder Sentinel-risico (niet historisch beschikbaar), alleen 1d, en één periode. Pas de
 gewichten in `scoring.yaml` niet aan op één backtest: dat is aanpassen aan het verleden. Het model dat live draait ziet meer dan de backtest.
 
+## Zelflerend systeem (Wat heb ik geleerd)
+
+Nova leert uit zijn eigen resultaten, maar voorzichtig en controleerbaar. Elke nacht om 03:00 (`LEARNING_CRON`) draait de
+**leer-job**; je kunt hem ook starten met **Nu leren** op de pagina **Geleerd**.
+
+1. **Wat wordt vergeleken:** elk signaal bewaart een momentopname van alles wat de eindscore bepaalde (deelscores, gewichten,
+   Trendline-factoren per timeframe, risicofactoren, munttype en marktfase). De leer-job zet die naast wat de koers
+   **72 uur** later deed (`learning.horizonHours`, uit de Track record-metingen). Per munt telt hoogstens één signaal per 72 uur,
+   anders tel je dezelfde koersbeweging tientallen keren.
+2. **Wat is voorspellend:** per factor (agents, trend, RSI/momentum, MACD, Bollinger, volume, steun/weerstand, elke risicofactor,
+   plus losse metingen van Fear & Greed, sentiment en mention-spikes) de **samenhang** (rangcorrelatie) met het latere rendement
+   (risicofactoren: met de latere maximale daling) — apart voor grote munten en meme coins, en voor een stijgende, dalende of
+   zijwaartse markt (afgeleid van de BTC-trend op de dagkaart).
+3. **Wat mag veranderen:** enkel **vermenigvuldigers** op de bestaande gewichten (de gewichten van de Agents-pagina, de
+   Trendline-factoren en de risicofactoren in `scoring.yaml`). Drempels, risico-blokkades en de adviesregels zelf blijven zoals ze zijn.
+4. **Veiligheidsregels** (allemaal in `config/scoring.yaml` → `learning`):
+   - pas iets aanpassen vanaf **30 metingen** in die categorie, en alleen bij een duidelijk verband (t ≥ 2);
+   - hoogstens **±10 % per gewicht per keer**, nooit onder ×0,25 of boven ×2,5; daarna wacht Nova op 30 nieuwe metingen;
+   - een specifiekere categorie (bv. "meme coins in een dalende markt") krijgt alleen een eigen gewicht als ze iets anders laat zien dan de algemenere;
+   - **walk-forward:** Nova leert op de oudste 70 % en toetst op de nieuwste 30 %, die het nieuwe model niet gezien heeft.
+     Alleen als het nieuwe model daar beter scoort dan het huidige, wordt het overgenomen.
+5. **Versies:** elke versie wordt bewaard (signalen dragen hun versie, bv. `v3`). Met **Terug naar deze versie** maak je een
+   oudere versie weer actief (als nieuwe versie, de geschiedenis blijft volledig). Met **Leren pauzeren** blijft het model staan.
+6. **Jouw feedback:** op de pagina van een munt geef je bij elk signaal een 👍 of 👎, met optioneel een korte opmerking.
+   Dat telt mee bij het leren als 0,3 meting (`feedbackWeight`) — samen nooit meer dan de helft van de echte metingen — en
+   telt nooit mee in de toets.
+
+De pagina **Geleerd** toont in gewone taal wat er veranderde en waarom (bv. *"Sentiment uit nieuws en sociale media (Pulse)
+werkte voor meme coins eerder averechts (samenhang −0,12 over 64 metingen), dus het weegt nu 10 % minder"*), de huidige
+aanpassingen, de toetsresultaten, de tabel "Wat is voorspellend?" per categorie, alle versies, je feedback en een logboek.
+Neemt Nova een nieuw model over, dan krijg je een Telegram-melding en staat het in de dagelijkse samenvatting.
+
+Eerlijk: in het begin gebeurt er **weken niets** ("te weinig data") — dat is de bedoeling. Signalen op hetzelfde moment zijn niet
+onafhankelijk (de hele markt beweegt mee), dus ook een "duidelijk" verband blijft een indicatie. Signalen van vóór deze functie
+hebben geen momentopname en tellen niet mee.
+
 ## De app gebruiken (Dashboard, muntdetail, agents, chat)
 
 - **Dashboard:** één tabel met alle munten (advies, score, betrouwbaarheid, risico, prijs, 24u-verandering, sentiment-pijl).
@@ -398,7 +434,7 @@ Elke agent is **één bestand** in `src/agents/`. Nova laadt automatisch elk `.j
 | `optionalDeps` | | agents die eerst draaien als ze in de ronde zitten; mislukken ze, dan krijg je `null` |
 | `usesAI` | | `true` → via de AI-wachtrij (één AI-taak tegelijk) |
 | `timeoutMs` | | max. duur, standaard `AGENT_TIMEOUT_MS` |
-| `defaultWeight` | | startgewicht 0–5, standaard 0.2 |
+| `defaultWeight` | | startgewicht 0–5, standaard 0.2 (de leer-job past het daarna voorzichtig aan) |
 
 - Een fout (`throw`) of time-out in je agent stopt Nova niet: de andere agents gaan gewoon door,
   en de ronde toont dat jouw agent ontbrak. Agents die van de jouwe afhangen worden overgeslagen.
@@ -406,6 +442,9 @@ Elke agent is **één bestand** in `src/agents/`. Nova laadt automatisch elk `.j
   genegeerd en gemeld.
 - Geef `context.signal` mee aan `fetch()` zodat een time-out je agent echt kan stoppen.
 - Verzin nooit data: laat een munt weg of zet een waarschuwing.
+- **Leren:** je agent doet automatisch mee met de leer-job (knop `agent.<naam>`): blijkt zijn score voorspellend, dan gaat
+  zijn gewicht met hoogstens 10 % per keer omhoog. `context.model` bevat het actieve geleerde model, mocht je agent zelf
+  iets per munttype of marktfase willen bijstellen (zie `src/learning/segments.js`).
 
 ---
 
@@ -423,6 +462,8 @@ src/
   notify/                         Telegram (telegram.js), dedup (notifier.js), signaal- en dagmeldingen (alerts.js)
   accuracy/, backtest/            uitkomsten meten, trefkans vs. toeval, backtest-engine
   scoring/                        signaal-engine (engine.js), niveaus (tradeLevels.js), basisscore (aggregate.js)
+  learning/                       zelflerend systeem: kenmerken + narekenen (features.js), leer-job (learner.js),
+                                  segmenten (segments.js), statistiek (stats.js), uitleg (explain.js), dienst (service.js)
   llm/                            Ollama-client
   chat/                           chat met Nova: gegevens bij de vraag zoeken (context.js) en antwoord schrijven (chat.js)
   routes/                         API-routes

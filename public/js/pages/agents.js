@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'preact/hooks';
 import { api, html, fmtAgo, fmtDateTime, fmtDuration, StatusBadge } from '../lib.js';
 
+// Leesbare naam van een leer-segment (zelfde als op de pagina "Geleerd").
+const SEG_LABEL = (seg) => {
+  if (seg === 'alle') return 'alle munten';
+  const [t, p] = seg.split('|');
+  return `${t === 'meme' ? 'meme coins' : 'grote munten'}${p ? ` in een ${p}e markt` : ''}`;
+};
+
 function AgentCard({ agent, panel, onChange }) {
   const [weight, setWeight] = useState(String(agent.weight));
   const [saving, setSaving] = useState(false);
@@ -70,6 +77,10 @@ function AgentCard({ agent, panel, onChange }) {
             onKeyDown=${(e) => e.key === 'Enter' && saveWeight()}
           />
           <span class="muted small"> (standaard ${agent.defaultWeight})</span>
+          ${Object.keys(agent.learned ?? {}).length > 0 &&
+          html`<p class="small muted learned">🧠 Geleerd: ${Object.entries(agent.learned)
+            .map(([seg, m]) => `×${m.toLocaleString('nl-BE', { maximumFractionDigits: 2 })} voor ${SEG_LABEL(seg)}`)
+            .join(', ')} — <a href="#/geleerd">waarom?</a></p>`}
         </dd>
         <dt>Laatst gedraaid</dt>
         <dd>

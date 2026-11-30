@@ -13,6 +13,8 @@ import { createSignalsRepo, createReportsRepo } from './db/repos/signals.js';
 import { createOutcomesRepo } from './db/repos/outcomes.js';
 import { createChatRepo } from './db/repos/chat.js';
 import { createNotificationsRepo } from './db/repos/notifications.js';
+import { createLearningRepo } from './db/repos/learning.js';
+import { createLearning } from './learning/service.js';
 import { createTelegram } from './notify/telegram.js';
 import { createNotifier } from './notify/notifier.js';
 import { createAlerts } from './notify/alerts.js';
@@ -94,7 +96,9 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     startedAt,
     settings: { sourceFailMinutes: env.MONITOR_SOURCE_FAIL_MINUTES, ollamaMinutes: env.MONITOR_OLLAMA_MINUTES, diskPct: env.MONITOR_DISK_PCT },
   });
-  const alerts = createAlerts({ notifier, signalsRepo, runsRepo, config, monitor, timezone: env.TZ });
+  const learningRepo = createLearningRepo(db);
+  const learning = createLearning({ repo: learningRepo, config, log: log.child('leren'), notifier });
+  const alerts = createAlerts({ notifier, signalsRepo, runsRepo, config, monitor, timezone: env.TZ, learningRepo });
   const nova = createNova({
     onRound: (res) => alerts.announceRound(res.runId),
     agents,
@@ -108,6 +112,7 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     pulseRepo,
     signalsRepo,
     reporter,
+    learning,
     sources,
     config,
     log: log.child('nova'),
@@ -121,7 +126,7 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     chatRepo,
     log: log.child('chat'),
     timeoutMs: env.AI_TASK_TIMEOUT_MS,
-    context: createChatContext({ config, signalsRepo, reportsRepo, marketRepo, runsRepo, candlesRepo, outcomesRepo, nova, reporter }),
+    context: createChatContext({ config, signalsRepo, reportsRepo, marketRepo, runsRepo, candlesRepo, outcomesRepo, nova, reporter, learningRepo }),
   });
 
   return {
@@ -159,5 +164,7 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     alerts,
     monitor,
     backup,
+    learningRepo,
+    learning,
   };
 }

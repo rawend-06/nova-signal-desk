@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { api, html, fmtAgo, fmtDateTime, fmtPrice, fmtPct, tone } from '../lib.js';
 import { AdviceBadge, SignalBody, num, pct, riskWord, riskClass } from '../components/signals.js';
+import { Feedback } from '../components/feedback.js';
 import { CandleChart, EMA_COLORS } from '../components/chart.js';
 import { SentimentArrow } from '../components/overview.js';
 
@@ -187,7 +188,9 @@ export function CoinPage({ param }) {
     <section class="card">
       <h2>Signaal van Nova</h2>
       ${s
-        ? html`<${SignalBody} s=${s} report=${data.report} /><p class="muted small">Signaal van ${fmtAgo(s.ts)} (ronde ${s.runId}).</p>`
+        ? html`<${SignalBody} s=${s} report=${data.report} />
+            <p class="muted small">Signaal van ${fmtAgo(s.ts)} (ronde ${s.runId}, model ${s.modelVersion}).</p>
+            <${Feedback} key=${s.id} signalId=${s.id} initial=${s.feedback} />`
         : html`<p class="muted">Nog geen signaal voor ${coin.symbol}. Dat komt na de eerstvolgende analyse-ronde.</p>`}
     </section>
 
@@ -199,8 +202,9 @@ export function CoinPage({ param }) {
     html`<section class="card">
       <h2>Eerdere signalen</h2>
       <div class="table-wrap"><table>
-        <thead><tr><th>Moment</th><th>Advies</th><th>Score</th><th>Koers</th></tr></thead>
-        <tbody>${data.history.map((h) => html`<tr><td>${fmtDateTime(h.ts)}</td><td><${AdviceBadge} advice=${h.advice} /></td><td class=${h.score > 0 ? 'pos' : h.score < 0 ? 'neg' : ''}>${num(h.score)}</td><td>${price(h.price)}</td></tr>`)}</tbody>
+        <thead><tr><th>Moment</th><th>Advies</th><th>Score</th><th>Koers</th><th>Jouw oordeel</th></tr></thead>
+        <tbody>${data.history.map((h, i) => html`<tr><td>${fmtDateTime(h.ts)}</td><td><${AdviceBadge} advice=${h.advice} /></td><td class=${h.score > 0 ? 'pos' : h.score < 0 ? 'neg' : ''}>${num(h.score)}</td><td>${price(h.price)}</td>
+          <td>${i === 0 ? html`<span class="muted small">zie hierboven</span>` : html`<${Feedback} key=${h.id} signalId=${h.id} initial=${h.feedback} compact />`}</td></tr>`)}</tbody>
       </table></div>
     </section>`}
 

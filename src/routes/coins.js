@@ -13,7 +13,7 @@ const WARMUP_CANDLES = 300; // nodig om EMA200 vanaf het begin van de grafiek te
 const safeUrl = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : null);
 const round = (v, d = 6) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
 
-export function createCoinsRouter({ config, signalsRepo, reportsRepo, marketRepo, pulseRepo, runsRepo, candlesRepo, heartbeatsRepo }) {
+export function createCoinsRouter({ config, signalsRepo, reportsRepo, marketRepo, pulseRepo, runsRepo, candlesRepo, heartbeatsRepo, learningRepo }) {
   const router = Router();
   const bySymbol = new Map(config.coins.coins.map((c) => [c.symbol, c]));
   const coinOr404 = (req, res) => {
@@ -37,7 +37,9 @@ export function createCoinsRouter({ config, signalsRepo, reportsRepo, marketRepo
 
     const history = signalsRepo.history(symbol, 30);
     const latest = history[0] ?? null;
-    const signal = latest && { ...latest, confidenceLevel: confidenceLevel(latest.confidence, config.scoring.confidenceLevels) };
+    // Jouw duim omhoog/omlaag per signaal (fase 8).
+    const feedback = learningRepo ? learningRepo.feedbackMap(history.map((s) => s.id)) : {};
+    const signal = latest && { ...latest, confidenceLevel: confidenceLevel(latest.confidence, config.scoring.confidenceLevels), feedback: feedback[latest.id] ?? null };
     const report = latest ? (reportsRepo.forRun(latest.runId).find((r) => r.coin === symbol) ?? null) : null;
     const market = marketRepo.latestSnapshots().find((m) => m.coin === symbol) ?? null;
 
@@ -69,7 +71,7 @@ export function createCoinsRouter({ config, signalsRepo, reportsRepo, marketRepo
       coin: { symbol, name: coin.name, meme: !!coin.meme },
       signal,
       report,
-      history: history.map((s) => ({ ts: s.ts, advice: s.advice, score: s.score, confidence: s.confidence, risk: s.risk, price: s.price })),
+      history: history.map((s) => ({ id: s.id, ts: s.ts, advice: s.advice, score: s.score, confidence: s.confidence, risk: s.risk, price: s.price, modelVersion: s.modelVersion, feedback: feedback[s.id] ?? null })),
       market,
       technical: tech,
       sentiment: pulse && { score: pulse.score, confidence: pulse.confidence, factors: pulse.factors, pros: pulse.pros, cons: pulse.cons, warnings: pulse.warnings },

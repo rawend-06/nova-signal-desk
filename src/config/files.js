@@ -100,6 +100,23 @@ const scoringFileSchema = z
         graceHours: pos(6), // zo lang wachten op candles voordat een uitkomst "geen data" wordt
       })
       .prefault({}),
+    learning: z
+      .object({
+        horizonHours: z.number().int().positive().default(72),
+        minSamples: z.number().int().min(5).default(30),
+        minNewSamples: z.number().int().min(1).default(30),
+        maxStep: z.number().min(0.01).max(0.5).default(0.1),
+        minMultiplier: z.number().min(0).max(1).default(0.25),
+        maxMultiplier: z.number().min(1).max(10).default(2.5),
+        tMin: z.number().min(0).default(2),
+        tFull: pos(3),
+        weakIc: z.number().min(0).max(0.5).default(0.1),
+        testFraction: z.number().min(0.1).max(0.5).default(0.3),
+        minTestSamples: z.number().int().min(5).default(20),
+        minImprovement: z.number().min(0).max(1).default(0),
+        feedbackWeight: z.number().min(0).max(1).default(0.3),
+      })
+      .prefault({}),
     report: z
       .object({
         temperature: z.number().min(0).max(2).default(0.2),
@@ -113,6 +130,9 @@ const scoringFileSchema = z
     if (v.thresholds.avoid >= v.thresholds.buy) ctx.addIssue({ code: 'custom', message: 'thresholds.avoid moet lager zijn dan thresholds.buy' });
     if (v.confidenceLevels.medium >= v.confidenceLevels.high) ctx.addIssue({ code: 'custom', message: 'confidenceLevels.medium moet lager zijn dan high' });
     if (v.risk.limits.atrPctLow >= v.risk.limits.atrPctHigh) ctx.addIssue({ code: 'custom', message: 'risk.limits.atrPctLow moet lager zijn dan atrPctHigh' });
+    if (!v.accuracy.horizons.some((h) => h.hours === v.learning.horizonHours))
+      ctx.addIssue({ code: 'custom', message: `learning.horizonHours (${v.learning.horizonHours}) moet een van de accuracy.horizons zijn` });
+    if (v.learning.tFull < v.learning.tMin) ctx.addIssue({ code: 'custom', message: 'learning.tFull moet minstens learning.tMin zijn' });
   });
 
 function readYaml(file, schema) {
