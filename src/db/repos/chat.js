@@ -18,6 +18,9 @@ export function createChatRepo(db) {
   const history = db.prepare(`SELECT role, content FROM (
       SELECT id, role, content FROM chat_messages WHERE status = 'done' AND id < ? AND content != '' ORDER BY id DESC LIMIT ?
     ) ORDER BY id`);
+  const previousMeta = db
+    .prepare("SELECT meta_json FROM chat_messages WHERE role = 'assistant' AND status = 'done' AND id < ? ORDER BY id DESC LIMIT 1")
+    .pluck();
   const pending = db.prepare("SELECT 1 FROM chat_messages WHERE status = 'pending' AND ts > ?").pluck();
   const failPending = db.prepare("UPDATE chat_messages SET status = 'failed', content = ? WHERE status = 'pending'");
 
@@ -34,6 +37,8 @@ export function createChatRepo(db) {
     latest: (limit = 50) => latest.all(limit).map(map),
     /** De laatste `limit` afgeronde berichten vóór `beforeId`, als invoer voor het model. */
     history: (beforeId, limit = 8) => history.all(beforeId, limit),
+    /** De munten waar het laatste antwoord vóór `beforeId` over ging (voor doorvragen). */
+    previousCoins: (beforeId) => parse(previousMeta.get(beforeId))?.coins ?? [],
     hasPending: () => pending.get(Date.now() - PENDING_MAX_AGE_MS) === 1,
     failPending: (reason) => failPending.run(reason).changes,
     clear: () => db.prepare('DELETE FROM chat_messages').run().changes,

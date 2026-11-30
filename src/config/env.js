@@ -31,6 +31,8 @@ const schema = z.object({
   OLLAMA_URL: z.url().default('http://ollama:11434'),
   OLLAMA_MODEL: z.string().min(1).default('gemma3:4b'),
   OLLAMA_VISION_MODEL: z.string().min(1).default('gemma3:4b'),
+  // Contextlengte voor Ollama (tokens): de chat stuurt de Waarom-uitleg mee; te klein = gegevens worden afgekapt.
+  OLLAMA_NUM_CTX: int(8192, 2048, 131072),
 
   ANALYSIS_CRON: z.string().min(1).default('0 * * * *'),
   DAILY_SUMMARY_CRON: z.string().min(1).default('0 8 * * *'),

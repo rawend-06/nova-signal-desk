@@ -1,5 +1,6 @@
 // Automatische teksten (zonder AI) — fallback als Ollama niet draait of een fout antwoord geeft.
 // Ook de bron voor de compacte invoer die de AI krijgt, zodat AI en template dezelfde cijfers gebruiken.
+import { modelSafe } from './untrusted.js';
 
 const nl = (v, d = 2) =>
   v == null ? '—' : Number(v).toLocaleString('nl-BE', { maximumSignificantDigits: 5, maximumFractionDigits: d > 2 ? d : 8 });
@@ -27,9 +28,10 @@ export function coinInput(s) {
           vervaltBijSlotBoven: s.advice === 'VERMIJDEN' ? s.levels.invalidationAbove : undefined,
         }
       : { niveaus: 'onbekend (geen technische analyse)' }),
-    voor: s.pros,
-    tegen: s.cons,
-    waarschuwingen: s.warnings.slice(0, 3),
+    // Geciteerde koppen uit externe bronnen gaan nooit naar het model.
+    voor: modelSafe(s.pros),
+    tegen: modelSafe(s.cons),
+    waarschuwingen: modelSafe(s.warnings).slice(0, 3),
     waaromDitAdvies: s.why,
   };
 }
@@ -44,7 +46,7 @@ export function overviewInput(signals, global) {
       marktkapVerandering24u: global?.marketCapChange24hPct == null ? null : Math.round(global.marketCapChange24hPct * 10) / 10,
     },
     aantallen: { kopenOverwegen: count('KOPEN OVERWEGEN'), wachten: count('WACHTEN'), vermijden: count('VERMIJDEN'), totaal: signals.length },
-    munten: signals.map((s) => ({ munt: s.coin, advies: s.advice, score: s.score, risico: riskWord(s.risk), sterksteReden: s.pros[0] ?? null, grootsteRisico: s.cons[0] ?? null })),
+    munten: signals.map((s) => ({ munt: s.coin, advies: s.advice, score: s.score, risico: riskWord(s.risk), sterksteReden: modelSafe(s.pros)[0] ?? null, grootsteRisico: modelSafe(s.cons)[0] ?? null })),
   };
 }
 

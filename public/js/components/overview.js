@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import { html, fmtAgo, fmtPrice, fmtPct, tone } from '../lib.js';
 import { AdviceBadge, num, pct, riskWord, riskClass } from './signals.js';
+import { Term } from './term.js';
 
 const ADVICE_ORDER = { 'KOPEN OVERWEGEN': 0, WACHTEN: 1, VERMIJDEN: 2 };
 
@@ -114,5 +115,13 @@ export function OverviewTable({ data }) {
       </table>
     </div>
     <p class="muted small">${rows.length} van ${data.coins.length} munten · KOPEN OVERWEGEN vanaf score ${data.thresholds.buy}, VERMIJDEN vanaf ${data.thresholds.avoid}.</p>
+    <p class="muted small term-legend">
+      Wat betekent …
+      <span>score <${Term} k="score" /></span>
+      <span>betrouwbaarheid <${Term} k="betrouwbaarheid" /></span>
+      <span>risico <${Term} k="risico" /></span>
+      <span>sentiment <${Term} k="sentiment" /></span>
+      <span>meme coin <${Term} k="meme" /></span>
+    </p>
   </section>`;
 }

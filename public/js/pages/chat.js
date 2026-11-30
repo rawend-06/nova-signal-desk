@@ -5,6 +5,8 @@ import { api, html, fmtAgo } from '../lib.js';
 
 const SUGGESTIONS = [
   'Wat is het advies voor BTC en waarom?',
+  'Leg de RSI van BTC eens uit',
+  'Wat als BTC onder steun zakt?',
   'Welke munten zijn nu het interessantst?',
   'Hoe betrouwbaar is het model tot nu toe?',
   'Wat doen de agents op dit moment?',
@@ -46,10 +48,11 @@ function Bubble({ m }) {
   </div>`;
 }
 
-export function ChatPage() {
+// `param` = een vooraf ingevulde vraag (knoppen in de Waarom-sectie); je verstuurt hem zelf.
+export function ChatPage({ param }) {
   const [messages, setMessages] = useState([]);
   const [ai, setAi] = useState(null);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(param ?? '');
   const [image, setImage] = useState(null);
   const [error, setError] = useState(null);
   const [sending, setSending] = useState(false);

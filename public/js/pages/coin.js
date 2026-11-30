@@ -4,6 +4,8 @@ import { useEffect, useState } from 'preact/hooks';
 import { api, html, fmtAgo, fmtDateTime, fmtPrice, fmtPct, tone } from '../lib.js';
 import { AdviceBadge, SignalBody, num, pct, riskWord, riskClass } from '../components/signals.js';
 import { Feedback } from '../components/feedback.js';
+import { Term } from '../components/term.js';
+import { WhyCard } from '../components/why.js';
 import { CandleChart, EMA_COLORS } from '../components/chart.js';
 import { SentimentArrow } from '../components/overview.js';
 
@@ -64,18 +66,18 @@ function Indicators({ t }) {
   return html`<section class="card">
     <h2>Indicatoren <span class="muted small">(dagcandles)</span></h2>
     <dl class="kv small">
-      <dt>Trend</dt><dd>${trend}</dd>
-      <dt>RSI (14)</dt><dd>${nl(i.rsi, 1)} <span class="muted">${rsiWord}</span></dd>
-      <dt>MACD-histogram</dt><dd class=${tone(i.macdHist)}>${nl(i.macdHist, 4)} <span class="muted">${i.macdHist > 0 ? 'momentum omhoog' : i.macdHist < 0 ? 'momentum omlaag' : ''}</span></dd>
-      <dt>EMA20</dt><dd>${vs(i.ema20)}</dd>
-      <dt>EMA50</dt><dd>${vs(i.ema50)}</dd>
-      <dt>EMA200</dt><dd>${vs(i.ema200)}</dd>
-      <dt>Bollinger %B</dt><dd>${nl(i.bbPercentB, 2)} <span class="muted">(0 = onderband, 1 = bovenband)</span></dd>
-      <dt>ATR (14)</dt><dd>${price(i.atr)} <span class="muted">gemiddelde dagbeweging</span></dd>
-      <dt>Volume t.o.v. gemiddeld</dt><dd>${i.volumeRatio == null ? '—' : `${nl(i.volumeRatio, 2)}×`}</dd>
-      <dt>Divergentie</dt><dd>${t.divergence ? `${t.divergence.type === 'bullish' ? 'bullish' : 'bearish'} (${t.divergence.age} candles geleden)` : 'geen'}</dd>
-      <dt>Steun</dt><dd>${t.levels.support.map(price).join(' · ') || '—'}</dd>
-      <dt>Weerstand</dt><dd>${t.levels.resistance.map(price).join(' · ') || '—'}</dd>
+      <dt>Trend <${Term} k="trend" /></dt><dd>${trend}</dd>
+      <dt>RSI (14) <${Term} k="rsi" /></dt><dd>${nl(i.rsi, 1)} <span class="muted">${rsiWord}</span></dd>
+      <dt>MACD-histogram <${Term} k="macd" /></dt><dd class=${tone(i.macdHist)}>${nl(i.macdHist, 4)} <span class="muted">${i.macdHist > 0 ? 'momentum omhoog' : i.macdHist < 0 ? 'momentum omlaag' : ''}</span></dd>
+      <dt>EMA20 <${Term} k="ema" /></dt><dd>${vs(i.ema20)}</dd>
+      <dt>EMA50 <${Term} k="ema" /></dt><dd>${vs(i.ema50)}</dd>
+      <dt>EMA200 <${Term} k="ema200" /></dt><dd>${vs(i.ema200)}</dd>
+      <dt>Bollinger %B <${Term} k="bollinger" /></dt><dd>${nl(i.bbPercentB, 2)} <span class="muted">(0 = onderband, 1 = bovenband)</span></dd>
+      <dt>ATR (14) <${Term} k="atr" /></dt><dd>${price(i.atr)} <span class="muted">gemiddelde dagbeweging</span></dd>
+      <dt>Volume t.o.v. gemiddeld <${Term} k="volume" /></dt><dd>${i.volumeRatio == null ? '—' : `${nl(i.volumeRatio, 2)}×`}</dd>
+      <dt>Divergentie <${Term} k="divergentie" /></dt><dd>${t.divergence ? `${t.divergence.type === 'bullish' ? 'bullish' : 'bearish'} (${t.divergence.age} candles geleden)` : 'geen'}</dd>
+      <dt>Steun <${Term} k="steun" /></dt><dd>${t.levels.support.map(price).join(' · ') || '—'}</dd>
+      <dt>Weerstand <${Term} k="weerstand" /></dt><dd>${t.levels.resistance.map(price).join(' · ') || '—'}</dd>
     </dl>
   </section>`;
 }
@@ -87,16 +89,11 @@ function Sentiment({ d }) {
     ${!s
       ? html`<p class="muted">Te weinig berichten over ${d.coin.symbol} voor een sentiment-score (minimaal 2 berichten of totaalgewicht 3).</p>`
       : html`<dl class="kv small">
-          <dt>Sentiment</dt><dd><${SentimentArrow} s=${s} /></dd>
+          <dt>Sentiment <${Term} k="sentiment" /></dt><dd><${SentimentArrow} s=${s} /></dd>
           <dt>Berichten 24u</dt><dd>${s.factors?.mentions_24h ?? '—'}</dd>
           <dt>Nieuwsartikelen 24u</dt><dd>${s.factors?.news_24h ?? '—'}</dd>
         </dl>
         ${s.warnings.length > 0 && html`<ul class="small warn-list">${s.warnings.map((w) => html`<li>⚠️ ${w}</li>`)}</ul>`}`}
-    ${d.events.length > 0 &&
-    html`<h4>Events</h4>
-      <ul class="plain small">
-        ${d.events.map((e) => html`<li><span class="muted">${e.eventAt ? fmtDateTime(e.eventAt) : 'datum onbekend'}</span> ${e.kind}: ${e.url ? html`<a href=${e.url} target="_blank" rel="noopener noreferrer">${e.title}</a>` : e.title}</li>`)}
-      </ul>`}
     <h4>Laatste berichten (24 u)</h4>
     ${d.posts.length === 0
       ? html`<p class="muted small">Geen berichten over deze munt in de laatste 24 uur.</p>`
@@ -180,7 +177,7 @@ export function CoinPage({ param }) {
           ${m && html`<span class=${tone(m.change24hPct)}>${fmtPct(m.change24hPct)} <span class="muted small">24u</span></span> <span class=${tone(m.change7dPct)}>${fmtPct(m.change7dPct)} <span class="muted small">7d</span></span>`}
         </p>
       </div>
-      ${s && html`<div class="verdict-box"><${AdviceBadge} advice=${s.advice} /><div class="small muted">score ${num(s.score)} · betrouwbaarheid ${s.confidenceLevel} (${pct(s.confidence)}) · risico <span class=${riskClass(s.risk)}>${riskWord(s.risk)}</span></div></div>`}
+      ${s && html`<div class="verdict-box"><${AdviceBadge} advice=${s.advice} /><div class="small muted">score ${num(s.score)} <${Term} k="score" /> · betrouwbaarheid ${s.confidenceLevel} (${pct(s.confidence)}) <${Term} k="betrouwbaarheid" /> · risico <span class=${riskClass(s.risk)}>${riskWord(s.risk)}</span> <${Term} k="risico" /></div></div>`}
     </section>
 
     <${ChartCard} symbol=${coin.symbol} />
@@ -194,6 +191,7 @@ export function CoinPage({ param }) {
         : html`<p class="muted">Nog geen signaal voor ${coin.symbol}. Dat komt na de eerstvolgende analyse-ronde.</p>`}
     </section>
 
+    <${WhyCard} why=${data.why} />
     <${Indicators} t=${data.technical} />
     <${Sentiment} d=${data} />
     <${Agents} agents=${data.agents} />

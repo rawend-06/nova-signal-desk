@@ -3,9 +3,9 @@
 > Lees dit bestand eerst bij elke nieuwe sessie. Volledige opdracht: `NOVA_PROMPT_NIEUW.md`.
 
 ## Status
-- **Fase 0 t/m 8 en fase B (back-ups) zijn klaar**, plus de hartslag-bewaking uit fase 14 (punt 3) (2026-11-30). Volgende: fase 9 (wacht op go).
+- **Fase 0 t/m 9 en fase B (back-ups) zijn klaar**, plus de hartslag-bewaking uit fase 14 (punt 3) (2026-11-30). Fase 9 is nog niet gecommit (de gebruiker zegt wanneer). Volgende: fase 10.
 - **Deploy (2026-11-30):** de app is van de server gehaald en komt er pas weer op als alles klaar is. Controles op de server (Docker, Litestream, Ollama, Telegram) wachten dus tot dan; bij die nieuwe installatie de README volgen (incl. rechten op de snapshotmap).
-- Tests: `npm test` → 244/244 groen (o.a. zelflerend systeem, back-ups, retentie, herstel, Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`, uitkomsten, trefkans vs. toeval, checker, backtest, overzicht, muntdetail + grafiekdata, agent-paneel, chat, Telegram, meldingen, bewaking).
+- Tests: `npm test` → 260/260 groen (o.a. Waarom-uitleg, zelflerend systeem, back-ups, retentie, herstel, Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`, uitkomsten, trefkans vs. toeval, checker, backtest, overzicht, muntdetail + grafiekdata, agent-paneel, chat, Telegram, meldingen, bewaking).
 
 ## Afgerond
 - [x] Voorstel structuur, database-schema en faseplan (akkoord gekregen).
@@ -21,6 +21,15 @@
   - UI (PWA-shell, Preact+htm zonder build): login, Dashboard (laatste ronde, ontbrekende agents, "Nu vernieuwen"), Agents-pagina (aan/uit, gewicht, laatst gedraaid, duur, fouten, laadfouten), Systeem-pagina (RAM, schijf, Ollama, AI-wachtrij, taken 🟢🟠🔴); disclaimer op elke pagina; mobiel getest (375 px)
   - Docker: multi-stage `Dockerfile` (non-root, healthcheck), `docker-compose.yml` (app op 127.0.0.1, read-only fs; ollama zonder poorten met 6g/3 cpus + NUM_PARALLEL=1/MAX_LOADED_MODELS=1/KEEP_ALIVE=5m; litestream-sidecar), `docker/litestream.yml`
   - README: installatie, Caddy, beveiligingscontroles (Ollama-poort), audit, Litestream-herstel, "Zelf een agent maken"
+
+- [x] **Fase 9 — Uitgebreide uitleg**
+  - **Waarom-sectie** op de muntpagina (`explain/why.js`, pure functie zonder AI; `explain/service.js` verzamelt de gegevens; in `GET /api/coins/:coin` als `why`): wat er nu gebeurt (trend, momentum, volume, sentiment met cijfers), altijd **beide** kanten (stijgen/dalen, uit technische analyse over 1d/4h/1h, volume, sentiment, 7d en Sentinel-risico's), scenario's boven weerstand / onder steun + vervalniveau, letpunten (wat het advies verandert, EMA200, RSI, MACD, BTC) + komende events, en zekerheid (factoren en agents per richting, redenen voor de betrouwbaarheid, trefkans van dit adviestype per meetmoment naast toeval; gecachet tot er nieuwe uitkomsten zijn). Verouderde of ontbrekende data wordt gemeld
+  - **Volume** in de Waarom-sectie komt van de laatste volledige dagcandle t.o.v. de 20 dagen ervoor
+  - **"?"-icoontjes** (`public/js/glossary.js` + `components/term.js`): één zin per term, onderaan het scherm; automatisch in de teksten (eerste keer per kaart) en vast bij indicatoren, niveaus, score/betrouwbaarheid/risico, dashboard-legenda en Track record. De server gebruikt dezelfde woordenlijst voor de chat. Events verhuisden van de sentiment-kaart naar de Waarom-sectie
+  - **Doorvragen in de chat:** de Waarom-uitleg gaat per genoemde munt mee (korter bij meerdere munten); begrippen → woordenlijst; een vraag zonder muntnaam met een verwijzing, begrip of vraagwoord gaat over de munt van het vorige antwoord (niet bij algemene vragen); systeemregels voor "zal hij stijgen?"; antwoord zonder AI volgt de vraag (redenen, scenario's, letpunten, zekerheid, begrip). Vraagknoppen in de Waarom-sectie vullen de chat vooraf in (je verstuurt zelf)
+  - **Hersteld:** koppen van Reddit/Bluesky/RSS gingen via de redenen van Pulse en de macro-waarschuwing van Sentinel toch naar Ollama (rapport en chat), terwijl dat nooit de bedoeling was (prompt injection). `llm/untrusted.js` filtert ze uit alle AI-invoer; op het scherm blijven ze zichtbaar
+  - Nieuw: `OLLAMA_NUM_CTX` (standaard 8192) op elke Ollama-aanvraag. Service worker-cache → `nova-shell-v6`
+  - In de browser getest met wegwerpdata (Ollama uit): Waarom-sectie, "?"-uitleg (ook op 375 px, geen horizontaal scrollen), vraagknop → chat
 
 - [x] **Fase 8 — Zelflerend systeem**
   - **Kenmerken per signaal** (migratie `009_learning.sql`, kolom `signals.features_json`, ±0,7 kB): deelscore/betrouwbaarheid/gewicht per agent, Trendline-factoren per timeframe, risicofactoren + Sentinel-gewicht, munttype, marktfase, en losse metingen (F&G, sentiment, mention-ratio, RSI 1d, 7d-verandering). Zo kan een oud signaal later **exact nagerekend** worden met andere gewichten (`learning/features.js` → `simulateScore`, getest tegen de echte engine met en zonder geleerd model), ook nadat `agent_results` na 30 dagen opgeschoond is. Oudere signalen (zonder kenmerken) tellen niet mee
@@ -102,7 +111,7 @@
   - Fallback-candles (zonder volume, ±48 1h / ±180 4h / ±30 1d) zijn te weinig voor EMA200 en deels voor Trendline (min. 60): die munten krijgen dan een waarschuwing of geen technische score
 
 ## Nog te doen
-- [ ] Fase 9 t/m 13, fase 14 zonder punt 3 (paper trading, verlieslimiet, PWA + Web Push + offline)
+- [ ] Fase 10 t/m 13, fase 14 zonder punt 3 (paper trading, verlieslimiet, PWA + Web Push + offline)
 
 ## Openstaand / niet geverifieerd
 - **Fase B — niet geverifieerd of beperkingen:**
@@ -169,6 +178,12 @@
   - Een nieuwe agent groeit met max. 10 %/keer (0,2 → 1,0 duurt ±17 succesvolle runs met telkens 30 nieuwe metingen). Bewust traag
   - Radar-drempels (fase 12) en hype-lanceringen (fase 13) leren nog niet mee: die fasen bestaan nog niet
   - "Leren" verandert de Trendline-score van een munt voor de signalen, maar de los berekende 1d-indicatoren op de muntpagina (`/api/coins`) gebruiken de standaardgewichten
+
+- **Fase 9 — wat niet geverifieerd is en wat opviel:**
+  - Niet tegen een echte Ollama getest: of `gemma3:4b` de langere gegevens goed gebruikt, hoe lang een antwoord duurt (meer invoer = trager op CPU) en het extra RAM van `num_ctx` 8192 (binnen de limiet van 6 GB verwacht, niet gemeten)
+  - Doorvraag-herkenning werkt op woorden; ongewone formuleringen krijgen mogelijk het overzicht in plaats van de vorige munt (noem dan de munt)
+  - Komende events komen uit (Engelstalige) nieuwskoppen; datum alleen als die in de tekst staat
+  - **Bestaand, niet aangepast:** de volumefactor van Trendline (en "Volume t.o.v. gemiddeld" op de muntpagina) rekent met de **lopende** candle, die vooral vroeg op de dag te laag uitvalt. Beter: de laatste gesloten candle gebruiken (verandert de score; eventueel apart aanpakken)
 
 ## Notities voor volgende sessie
 - Trendline-scoring (gewichten in `FACTOR_WEIGHTS`, `TF_WEIGHTS` in `technical.js`) is een eerste inschatting, nog niet gebacktest; de leer-job (fase 8) stelt de factorgewichten bij via vermenigvuldigers (niet de constanten zelf).

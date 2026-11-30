@@ -1,7 +1,7 @@
 // Minimale Ollama-client: statuscontrole en chat (rapporten vanaf fase 4, chat in fase 6).
 // Roep chat() altijd aan via de AI-wachtrij (één AI-taak tegelijk).
 
-export function createOllamaClient({ baseUrl, model, visionModel, fetchImpl = fetch }) {
+export function createOllamaClient({ baseUrl, model, visionModel, numCtx = null, fetchImpl = fetch }) {
   const url = (p) => new URL(p, baseUrl).href;
   let cached = { at: 0, value: null };
 
@@ -49,7 +49,7 @@ export function createOllamaClient({ baseUrl, model, visionModel, fetchImpl = fe
     const res = await fetchImpl(url('/api/chat'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: m, messages, stream: false, format, options: { temperature, num_predict: maxTokens } }),
+      body: JSON.stringify({ model: m, messages, stream: false, format, options: { temperature, num_predict: maxTokens, ...(numCtx ? { num_ctx: numCtx } : {}) } }),
       signal,
     });
     if (!res.ok) {

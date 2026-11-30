@@ -283,6 +283,26 @@ docker compose run --rm app node scripts/backtest.js --save
 Beperkingen: zonder sentiment en zonder Sentinel-risico (niet historisch beschikbaar), alleen 1d, en één periode. Pas de
 gewichten in `scoring.yaml` niet aan op één backtest: dat is aanpassen aan het verleden. Het model dat live draait ziet meer dan de backtest.
 
+## Uitleg bij elk advies ("Waarom?")
+
+Op de pagina van een munt staat onder het signaal de sectie **Waarom?**, in gewone taal en volledig uit de cijfers
+berekend (`src/explain/why.js`, zonder AI):
+
+- **Wat er nu gebeurt:** trend, momentum, volume en sentiment met de echte cijfers. Volume wordt vergeleken met de laatste
+  *volledige* dag (de lopende dag zou altijd "weinig" lijken).
+- **Waarom het zou kunnen stijgen / dalen:** altijd beide kanten, ook als het advies duidelijk één kant op gaat.
+- **Scenario's:** wat een slot boven de weerstand of onder de steun zou betekenen, met niveaus, en wanneer het signaal vervalt.
+- **Waar je op moet letten:** wat het advies zou veranderen, en komende events (unlocks, Fed/CPI, conferenties) uit het nieuws.
+- **Hoe zeker is het model:** hoeveel factoren en agents dezelfde kant op wijzen, wat de betrouwbaarheid verlaagt, en hoe vaak
+  eerdere signalen van dit type raak waren (met de toeval-basis ernaast).
+- Bij vaktermen staat een **?** met één zin uitleg (woordenlijst: `public/js/glossary.js`, zelf aan te passen).
+- Onderaan staan vragen om **door te vragen** in de chat.
+
+In de chat kun je doorvragen: *"Waarom denk je dat SOL zal stijgen?"* en daarna *"Leg die RSI eens uit"* of *"Wat als die
+onder steun zakt?"* — een vraag zonder muntnaam die naar het vorige antwoord verwijst, gaat over dezelfde munt. Nova doet geen
+voorspellingen en gebruikt voor begrippen de woordenlijst van de app. Koppen van nieuws en sociale media gaan nooit naar het
+model. De chat stuurt hierdoor meer gegevens mee: `OLLAMA_NUM_CTX` (standaard 8192) bepaalt de contextlengte van Ollama.
+
 ## Zelflerend systeem (Wat heb ik geleerd)
 
 Nova leert uit zijn eigen resultaten, maar voorzichtig en controleerbaar. Elke nacht om 03:00 (`LEARNING_CRON`) draait de
@@ -462,6 +482,7 @@ src/
   notify/                         Telegram (telegram.js), dedup (notifier.js), signaal- en dagmeldingen (alerts.js)
   accuracy/, backtest/            uitkomsten meten, trefkans vs. toeval, backtest-engine
   scoring/                        signaal-engine (engine.js), niveaus (tradeLevels.js), basisscore (aggregate.js)
+  explain/                        de "Waarom?"-sectie: teksten uit de cijfers (why.js) + gegevens verzamelen (service.js)
   learning/                       zelflerend systeem: kenmerken + narekenen (features.js), leer-job (learner.js),
                                   segmenten (segments.js), statistiek (stats.js), uitleg (explain.js), dienst (service.js)
   llm/                            Ollama-client

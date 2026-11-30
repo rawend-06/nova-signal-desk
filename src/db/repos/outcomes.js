@@ -16,6 +16,7 @@ export function createOutcomesRepo(db) {
     WHERE o.status = 'ok' AND s.ts >= @since ORDER BY s.ts`);
   const noData = db.prepare("SELECT horizon_h, COUNT(*) AS n FROM signal_outcomes WHERE status = 'no_data' GROUP BY horizon_h");
   const totalSignals = db.prepare('SELECT COUNT(*) FROM signals').pluck();
+  const okCount = db.prepare("SELECT COUNT(*) FROM signal_outcomes WHERE status = 'ok'").pluck();
   const firstSignal = db.prepare('SELECT MIN(ts) FROM signals').pluck();
   const recent = db.prepare(`SELECT o.signal_id, o.horizon_h, o.return_pct, o.trade, s.coin, s.advice, s.ts, s.confidence
     FROM signal_outcomes o JOIN signals s ON s.id = o.signal_id
@@ -34,6 +35,7 @@ export function createOutcomesRepo(db) {
     },
     /** Alle geslaagde uitkomsten (optioneel vanaf `since`). */
     okRows: (since = 0) => okRows.all({ since }),
+    okCount: () => okCount.get(),
     noDataCounts: () => Object.fromEntries(noData.all().map((r) => [r.horizon_h, r.n])),
     totalSignals: () => totalSignals.get(),
     firstSignalTs: () => firstSignal.get() ?? null,

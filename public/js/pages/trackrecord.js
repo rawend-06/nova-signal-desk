@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { api, html, fmtAgo, fmtDateTime } from '../lib.js';
 import { AdviceBadge } from '../components/signals.js';
+import { Term } from '../components/term.js';
 
 const ADVICES = ['KOPEN OVERWEGEN', 'WACHTEN', 'VERMIJDEN'];
 const VERDICT = {
@@ -106,7 +107,7 @@ export function TrackRecordPage() {
     <section class="page-head"><h1>Track record</h1></section>
 
     <section class="card">
-      <h2>Is het model beter dan toeval?</h2>
+      <h2>Is het model beter dan toeval? <${Term} k="toeval" /> <span class="muted small">trefkans <${Term} k="trefkans" /></span></h2>
       <p class=${tone}>${data.verdict.text}</p>
       <p class="small muted">
         ${data.signals} signalen opgeslagen${data.firstSignalTs ? ` (eerste ${fmtAgo(data.firstSignalTs)})` : ''}.

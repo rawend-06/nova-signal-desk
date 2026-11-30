@@ -13,7 +13,7 @@ const WARMUP_CANDLES = 300; // nodig om EMA200 vanaf het begin van de grafiek te
 const safeUrl = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : null);
 const round = (v, d = 6) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
 
-export function createCoinsRouter({ config, signalsRepo, reportsRepo, marketRepo, pulseRepo, runsRepo, candlesRepo, heartbeatsRepo, learningRepo }) {
+export function createCoinsRouter({ config, signalsRepo, reportsRepo, marketRepo, pulseRepo, runsRepo, candlesRepo, heartbeatsRepo, learningRepo, explainer }) {
   const router = Router();
   const bySymbol = new Map(config.coins.coins.map((c) => [c.symbol, c]));
   const coinOr404 = (req, res) => {
@@ -74,6 +74,7 @@ export function createCoinsRouter({ config, signalsRepo, reportsRepo, marketRepo
       history: history.map((s) => ({ id: s.id, ts: s.ts, advice: s.advice, score: s.score, confidence: s.confidence, risk: s.risk, price: s.price, modelVersion: s.modelVersion, feedback: feedback[s.id] ?? null })),
       market,
       technical: tech,
+      why: explainer.forCoin(symbol),
       sentiment: pulse && { score: pulse.score, confidence: pulse.confidence, factors: pulse.factors, pros: pulse.pros, cons: pulse.cons, warnings: pulse.warnings },
       posts: pulseRepo.recentPosts({ coin: symbol, limit: 15, since: Date.now() - 864e5 }).map((p) => ({
         source: p.source,

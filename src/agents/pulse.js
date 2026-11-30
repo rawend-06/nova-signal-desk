@@ -9,6 +9,7 @@
 //      pump & dump-waarschuwing (hype zonder nieuws én zonder meer volume).
 // Bronnen wegen mee volgens config/accounts.yaml; anonieme posts tellen als 1. Met te weinig data geeft Pulse
 // géén score voor die munt (geen gokwerk). Een bron die faalt of ontbreekt staat in meta.sources / meta.skipped.
+import { QUOTE_LABELS } from '../llm/untrusted.js';
 import { scoreSentiment } from '../sentiment/lexicon.js';
 import { createTickerMatcher } from '../sentiment/tickers.js';
 import { detectNoise, normalizeForDedupe } from '../sentiment/noise.js';
@@ -57,8 +58,6 @@ function volumeRatio(candles, symbol) {
   return recent.reduce((s, v) => s + v, 0) / recent.length / avgBefore;
 }
 
-const SOURCE_LABEL = { rss: 'nieuws', cryptopanic: 'nieuws', reddit: 'Reddit', bluesky: 'Bluesky', telegram: 'Telegram' };
-
 /**
  * Berekent de Pulse-uitkomst voor één munt uit de posts van de laatste 24 u (zonder ruis).
  * Pure functie, los getest.
@@ -85,7 +84,8 @@ export function scoreCoin(posts) {
 
 function highlights(posts) {
   const rank = (p) => p.weight * Math.abs(p.sentiment) * (0.5 + p.strength);
-  const label = (p) => `${SOURCE_LABEL[p.kind] ?? p.kind} (${p.source}): ${(p.title || p.text).slice(0, 110)}`;
+  // Deze redenen citeren externe tekst: llm/untrusted.js houdt ze uit de AI-invoer.
+  const label = (p) => `${QUOTE_LABELS[p.kind] ?? p.kind} (${p.source}): ${(p.title || p.text).slice(0, 110)}`;
   const pros = posts.filter((p) => p.sentiment > 0.25).sort((a, b) => rank(b) - rank(a)).slice(0, 3);
   const cons = posts.filter((p) => p.sentiment < -0.25).sort((a, b) => rank(b) - rank(a)).slice(0, 3);
   return { pros: pros.map(label), cons: cons.map(label) };

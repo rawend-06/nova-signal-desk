@@ -15,6 +15,7 @@ import { createChatRepo } from './db/repos/chat.js';
 import { createNotificationsRepo } from './db/repos/notifications.js';
 import { createLearningRepo } from './db/repos/learning.js';
 import { createLearning } from './learning/service.js';
+import { createExplainer } from './explain/service.js';
 import { createTelegram } from './notify/telegram.js';
 import { createNotifier } from './notify/notifier.js';
 import { createAlerts } from './notify/alerts.js';
@@ -59,7 +60,7 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     windowMin: env.LOGIN_WINDOW_MIN,
   });
   const aiQueue = createAiQueue({ timeoutMs: env.AI_TASK_TIMEOUT_MS, log: log.child('ai') });
-  ollama ??= createOllamaClient({ baseUrl: env.OLLAMA_URL, model: env.OLLAMA_MODEL, visionModel: env.OLLAMA_VISION_MODEL });
+  ollama ??= createOllamaClient({ baseUrl: env.OLLAMA_URL, model: env.OLLAMA_MODEL, visionModel: env.OLLAMA_VISION_MODEL, numCtx: env.OLLAMA_NUM_CTX });
   const reporter = createReporter({
     ollama,
     aiQueue,
@@ -119,6 +120,7 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     defaultTimeoutMs: env.AGENT_TIMEOUT_MS,
     maxWeight: config.scoring.maxAgentWeight,
   });
+  const explainer = createExplainer({ config, signalsRepo, marketRepo, pulseRepo, runsRepo, candlesRepo, outcomesRepo });
   const chatRepo = createChatRepo(db);
   const chat = createChat({
     ollama,
@@ -126,7 +128,7 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     chatRepo,
     log: log.child('chat'),
     timeoutMs: env.AI_TASK_TIMEOUT_MS,
-    context: createChatContext({ config, signalsRepo, reportsRepo, marketRepo, runsRepo, candlesRepo, outcomesRepo, nova, reporter, learningRepo }),
+    context: createChatContext({ config, signalsRepo, reportsRepo, marketRepo, runsRepo, candlesRepo, outcomesRepo, nova, reporter, learningRepo, explainer }),
   });
 
   return {
@@ -166,5 +168,6 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     backup,
     learningRepo,
     learning,
+    explainer,
   };
 }
