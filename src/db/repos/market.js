@@ -10,6 +10,7 @@ export function createMarketRepo(db) {
     (ts, btc_dominance, total_market_cap, market_cap_change, fear_greed, fear_greed_label, eur_per_usd)
     VALUES (@ts, @btcDominance, @totalMarketCap, @marketCapChange, @fearGreed, @fearGreedLabel, @eurPerUsd)`);
   const latestGlobal = db.prepare('SELECT * FROM global_metrics ORDER BY ts DESC LIMIT 1');
+  const latestFx = db.prepare('SELECT eur_per_usd, ts FROM global_metrics WHERE eur_per_usd > 0 ORDER BY ts DESC LIMIT 1');
 
   return {
     saveSnapshots(ts, rows) {
@@ -45,6 +46,11 @@ export function createMarketRepo(db) {
         fearGreedLabel: r.fear_greed_label,
         eurPerUsd: r.eur_per_usd,
       };
+    },
+    /** Laatst bekende wisselkoers (ook als de nieuwste ronde die niet kon ophalen). */
+    latestEurRate() {
+      const r = latestFx.get();
+      return r ? { eurPerUsd: r.eur_per_usd, ts: r.ts } : null;
     },
     purgeOlderThan(ts) {
       return db.prepare('DELETE FROM market_snapshots WHERE ts < ?').run(ts).changes + db.prepare('DELETE FROM global_metrics WHERE ts < ?').run(ts).changes;

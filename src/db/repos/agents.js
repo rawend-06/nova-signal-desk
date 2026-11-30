@@ -43,6 +43,9 @@ export function createRunsRepo(db) {
           ORDER BY id DESC LIMIT 20)`);
   const latestOkResults = db.prepare(`SELECT * FROM agent_results WHERE agent = @agent AND run_id =
     (SELECT run_id FROM agent_runs WHERE agent = @agent AND status = 'ok' ORDER BY id DESC LIMIT 1) ORDER BY coin`);
+  const recentResults = db.prepare(`SELECT a.started_at, r.factors_json FROM agent_results r
+    JOIN agent_runs a ON a.run_id = r.run_id AND a.agent = r.agent
+    WHERE r.agent = ? AND r.coin = ? AND a.started_at >= ?`);
   const markStale = db.prepare(
     "UPDATE runs SET status = 'failed', finished_at = ?, missing_json = '[]' WHERE status = 'running'",
   );
@@ -124,6 +127,8 @@ export function createRunsRepo(db) {
         warnings: parseJson(r.warnings_json, []),
         factors: parseJson(r.factors_json, {}),
       })),
+    /** Resultaten van een agent voor één munt sinds `since` (enkel tijdstip en factoren). */
+    recentResults: (agent, coin, since) => recentResults.all(agent, coin, since).map((r) => ({ ts: r.started_at, factors: parseJson(r.factors_json, {}) })),
     lastAgentRun: (agent) => mapAgentRun(lastAgentRun.get(agent)),
     lastAgentError: (agent) => mapAgentRun(lastErrorRun.get(agent)),
     recentStats: (agent) => recentStats.get(agent),

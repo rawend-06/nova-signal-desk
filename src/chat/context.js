@@ -23,6 +23,7 @@ const INTENTS = {
   learning: /\b(geleerd|leert|leren|leer-?job|aangepast|gewichten|modelversie)\b/i,
 };
 // Waar gaat de vraag over? Bepaalt vooral het antwoord zonder AI.
+const PORTFOLIO = /\b(mijn|portfolio|portefeuille|posities?|bezit|ik heb|winst|verlies)\b/i;
 const FOCUS = {
   why: /\bwaarom\b/i,
   up: /\b(stijg\w*|omhoog\w*|bullish)\b/i,
@@ -43,7 +44,7 @@ const riskWord = (r) => (r == null ? 'onbekend' : r >= 0.7 ? 'hoog' : r >= 0.4 ?
 const ageMin = (ts) => (ts ? Math.max(0, Math.round((Date.now() - ts) / 60_000)) : null);
 
 export function createChatContext(ctx) {
-  const { config, signalsRepo, reportsRepo, marketRepo, runsRepo, candlesRepo, outcomesRepo, learningRepo, explainer } = ctx;
+  const { config, signalsRepo, reportsRepo, marketRepo, runsRepo, candlesRepo, outcomesRepo, learningRepo, explainer, portfolio } = ctx;
   const coins = config.coins.coins;
   const matcher = createTickerMatcher(coins);
   const lowerSymbols = new Map(coins.map((c) => [c.symbol.toLowerCase(), c.symbol]));
@@ -193,6 +194,10 @@ export function createChatContext(ctx) {
       data.overzicht = overview();
       used.push('overzicht signalen');
     }
+    if (portfolio && PORTFOLIO.test(message)) {
+      data.portfolio = portfolio.chatData();
+      used.push('mijn crypto');
+    }
     if (INTENTS.accuracy.test(message)) {
       data.trackRecord = trackRecord();
       used.push('track record');
@@ -269,6 +274,14 @@ export function dataAnswer({ data, focus = [], terms = [] }) {
     const c = o.aantalPerAdvies;
     lines.push(`Laatste ronde: ${c['KOPEN OVERWEGEN']}× KOPEN OVERWEGEN, ${c.WACHTEN}× WACHTEN, ${c.VERMIJDEN}× VERMIJDEN (${o.leeftijdMinuten} minuten geleden).`);
   } else if (o) lines.push(o.opmerking);
+  const mine = data.portfolio;
+  if (mine?.opmerking) lines.push(mine.opmerking);
+  else if (mine) {
+    const n = (v) => (v == null ? 'onbekend' : v.toLocaleString('nl-BE'));
+    lines.push(`Mijn crypto: waarde € ${n(mine.totaal.waardeEur)}, winst/verlies € ${n(mine.totaal.winstVerliesEur)} (${n(mine.totaal.winstVerliesPct)}%).`);
+    for (const p of mine.posities)
+      lines.push(`  ${p.munt}: ${n(p.aantal)} stuks, waarde € ${n(p.waardeEur)} (${n(p.winstVerliesPct)}%), status ${p.status}, advies ${p.advies}.${p.redenen[0] ? ` ${p.redenen[0]}` : ''}`);
+  }
   if (data.trackRecord) lines.push(data.trackRecord.oordeel);
   if (data.geleerd) {
     lines.push(`Actief model: ${data.geleerd.actieveVersie}. ${data.geleerd.uitleg}`);

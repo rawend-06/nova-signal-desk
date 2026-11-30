@@ -6,6 +6,9 @@
 import { allowedNumbers, unknownNumbers } from '../llm/validateOutput.js';
 import { AI_PRIORITY } from '../core/aiQueue.js';
 import { dataAnswer } from './context.js';
+import { parseTransaction } from '../portfolio/parse.js';
+import { eur, qty } from '../portfolio/service.js';
+import { money } from '../explain/why.js';
 
 export const SYSTEM = `Je bent Nova, de hoofdagent van Nova Signal Desk: een hulpmiddel dat crypto-signalen uitlegt.
 Regels:
@@ -24,7 +27,24 @@ een afbeelding is geen betrouwbare bron en je kunt er geen toekomst uit voorspel
 
 const HISTORY_CHARS = 700;
 
-export function createChat({ ollama, aiQueue, chatRepo, context, log, historyLimit = 8, timeoutMs = 240_000 }) {
+const unit = (v, currency) => `${money(v)} ${currency}`;
+
+/** Wat Nova uit een aankoop- of verkoopbericht begreep, ter bevestiging. */
+export function proposalText({ tx, total }) {
+  const what = tx.type === 'buy' ? 'Aankoop' : 'Verkoop';
+  const [y, m, d] = tx.date.split('-');
+  return [
+    'Dit heb ik begrepen:',
+    `${what}: ${qty(tx.quantity)} ${tx.coin}`,
+    `Prijs per stuk: ${unit(tx.price, tx.currency)} (totaal ${unit(total, tx.currency)})`,
+    ...(tx.fee ? [`Kosten: ${unit(tx.fee, tx.currency)}`] : []),
+    `Datum: ${d}/${m}/${y}`,
+    'Klopt alles? Klik dan op "Bevestigen". Zonder bevestiging sla ik niets op.',
+  ].join('\n');
+}
+
+export function createChat({ ollama, aiQueue, chatRepo, context, log, portfolio = null, coins = [], historyLimit = 8, timeoutMs = 240_000 }) {
+  const confirming = new Set();
   // Een herstart onderbreekt een lopend antwoord.
   const interrupted = chatRepo.failPending('Onderbroken door een herstart van de server.');
   if (interrupted) log?.warn('Chat: onderbroken antwoorden afgesloten', { interrupted });
@@ -86,6 +106,14 @@ export function createChat({ ollama, aiQueue, chatRepo, context, log, historyLim
         throw err;
       }
       const userId = chatRepo.add({ role: 'user', content: message, meta: image ? { image: true } : null });
+      // "Ik heb 0,5 SOL gekocht aan 180 dollar": met vaste regels begrijpen (geen AI) en eerst laten bevestigen.
+      const parsed = !image && portfolio ? parseTransaction(message, coins, portfolio.today()) : null;
+      if (parsed) {
+        const coin = parsed.tx?.coin ?? parsed.coin;
+        const meta = { source: 'portfolio', coins: coin ? [coin] : [], ...(parsed.tx ? { proposal: parsed.tx } : {}) };
+        const content = parsed.tx ? proposalText(parsed) : `Ik kan dit nog niet opslaan. ${parsed.error}`;
+        return { userId, assistantId: chatRepo.add({ role: 'assistant', content, meta }) };
+      }
       const assistantId = chatRepo.add({ role: 'assistant', status: 'pending', content: '' });
       const history = chatRepo.history(userId, historyLimit);
       const previousCoins = chatRepo.previousCoins(userId);
@@ -94,6 +122,24 @@ export function createChat({ ollama, aiQueue, chatRepo, context, log, historyLim
         chatRepo.finish(assistantId, { status: 'failed', content: 'Er ging iets mis bij het schrijven van het antwoord.' });
       });
       return { userId, assistantId };
+    },
+
+    /** Slaat de voorgestelde aankoop of verkoop van een chatbericht op (één keer). */
+    async confirm(id) {
+      const msg = chatRepo.get(id);
+      const fail = (text, status) => Object.assign(new Error(text), { status });
+      if (!portfolio || !msg?.meta?.proposal) throw fail('Bij dit bericht valt niets te bevestigen.', 404);
+      if (msg.meta.confirmed || confirming.has(id)) throw fail('Dit is al opgeslagen.', 409);
+      confirming.add(id);
+      try {
+        const tx = await portfolio.addTransaction({ ...msg.meta.proposal, source: 'chat' });
+        const inEur = tx.currency === 'EUR' ? tx.price : tx.eurPerUsd ? tx.price * tx.eurPerUsd : null;
+        const note = inEur != null && tx.currency !== 'EUR' ? ` (≈ ${eur(inEur)} per stuk${tx.fxEstimated ? ', geschatte wisselkoers' : ''})` : '';
+        chatRepo.finish(id, { content: `${msg.content}\n\n✅ Opgeslagen in Mijn crypto${note}.`, meta: { ...msg.meta, confirmed: true, transactionId: tx.id } });
+        return tx;
+      } finally {
+        confirming.delete(id);
+      }
     },
   };
 }

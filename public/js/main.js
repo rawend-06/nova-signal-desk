@@ -7,16 +7,18 @@ import { DashboardPage } from './pages/dashboard.js';
 import { AgentsPage } from './pages/agents.js';
 import { TrackRecordPage } from './pages/trackrecord.js';
 import { LearningPage } from './pages/learning.js';
+import { PortfolioPage } from './pages/portfolio.js';
 import { CoinPage } from './pages/coin.js';
 import { ChatPage } from './pages/chat.js';
 import { SystemPage } from './pages/system.js';
 
 const ROUTES = {
   dashboard: { title: 'Dashboard', component: DashboardPage },
+  portfolio: { title: 'Mijn crypto', short: 'Crypto', component: PortfolioPage },
   chat: { title: 'Chat', component: ChatPage },
   munt: { title: 'Munt', component: CoinPage, tab: 'dashboard' }, // #/munt/BTC: geen eigen tab
   agents: { title: 'Agents', component: AgentsPage },
-  trackrecord: { title: 'Track record', component: TrackRecordPage },
+  trackrecord: { title: 'Track record', short: 'Record', component: TrackRecordPage },
   geleerd: { title: 'Geleerd', component: LearningPage },
   systeem: { title: 'Systeem', component: SystemPage },
 };

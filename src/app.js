@@ -19,6 +19,7 @@ import { createHealthHandler, createSystemRouter } from './routes/system.js';
 import { createNotificationsRouter } from './routes/notifications.js';
 import { createBackupsRouter } from './routes/backups.js';
 import { createLearningRouter, createFeedbackRouter } from './routes/learning.js';
+import { createPortfolioRouter } from './routes/portfolio.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -102,6 +103,7 @@ export function createApp(ctx) {
   api.use('/system', createSystemRouter(ctx));
   api.use('/backups', createBackupsRouter(ctx));
   api.use('/learning', createLearningRouter(ctx));
+  api.use('/portfolio', createPortfolioRouter(ctx));
   api.use('/feedback', createFeedbackRouter(ctx));
   api.use((req, res) => res.status(404).json({ error: 'Niet gevonden.' }));
   app.use('/api', api);

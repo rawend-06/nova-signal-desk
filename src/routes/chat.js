@@ -57,6 +57,18 @@ export function createChatRouter({ chat, chatRepo, ollama }) {
     }
   });
 
+  // Bevestigen van een aankoop of verkoop die in de chat herkend werd.
+  router.post('/:id/confirm', async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Ongeldig bericht.' });
+    try {
+      res.json({ transaction: await chat.confirm(id) });
+    } catch (err) {
+      if (err.status) return res.status(err.status).json({ error: err.message });
+      throw err;
+    }
+  });
+
   router.delete('/', (req, res) => {
     chatRepo.clear();
     res.json({ ok: true });

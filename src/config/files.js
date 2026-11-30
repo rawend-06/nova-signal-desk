@@ -117,6 +117,23 @@ const scoringFileSchema = z
         feedbackWeight: z.number().min(0).max(1).default(0.3),
       })
       .prefault({}),
+    portfolio: z
+      .object({
+        // Bewaking van je eigen posities (fase 10).
+        priceMaxAgeHours: pos(3),
+        supportLookbackDays: z.number().int().min(1).max(30).default(5),
+        supportBreakPct: z.number().min(0).max(20).default(1),
+        trendBreakDays: z.number().int().min(1).max(60).default(10),
+        stopNearPct: z.number().min(0).max(50).default(3),
+        rsiWeak: z.number().min(0).max(100).default(45),
+        sentimentTurn: z.number().min(-100).max(0).default(-15),
+        highRisk: n01(0.7),
+        newsHours: pos(48),
+        pumpDropPct: pos(15),
+        unlockDays: pos(14),
+        improveAfterHours: z.number().min(0).max(72).default(2),
+      })
+      .prefault({}),
     report: z
       .object({
         temperature: z.number().min(0).max(2).default(0.2),

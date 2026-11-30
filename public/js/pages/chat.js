@@ -8,6 +8,8 @@ const SUGGESTIONS = [
   'Leg de RSI van BTC eens uit',
   'Wat als BTC onder steun zakt?',
   'Welke munten zijn nu het interessantst?',
+  'Hoe staat mijn crypto ervoor?',
+  'Ik heb 0,5 SOL gekocht aan 180 dollar',
   'Hoe betrouwbaar is het model tot nu toe?',
   'Wat doen de agents op dit moment?',
 ];
@@ -30,7 +32,7 @@ async function toDataUrl(file) {
   return canvas.toDataURL('image/jpeg', 0.85);
 }
 
-function Bubble({ m }) {
+function Bubble({ m, onConfirm }) {
   const mine = m.role === 'user';
   const meta = m.meta;
   return html`<div class=${`bubble ${mine ? 'me' : 'nova'}`}>
@@ -39,7 +41,11 @@ function Bubble({ m }) {
       ? html`<p class="muted">Nova denkt na… <span class="small">(op een gewone server-CPU kan dit een minuut duren)</span></p>`
       : html`<p class="text">${m.content}</p>`}
     ${mine && meta?.image && html`<p class="small muted">📷 met afbeelding</p>`}
-    ${!mine && meta && m.status === 'done' &&
+    ${meta?.proposal &&
+    (meta.confirmed
+      ? html`<p class="small"><a href="#/portfolio">Bekijk in Mijn crypto →</a></p>`
+      : html`<button class="btn btn-primary btn-sm" onClick=${() => onConfirm(m.id)}>Bevestigen</button>`)}
+    ${!mine && meta && meta.source !== 'portfolio' && m.status === 'done' &&
     html`<p class="small muted">
       ${meta.source === 'ai' ? `AI (${meta.model}${meta.durationMs ? `, ${Math.round(meta.durationMs / 1000)} s` : ''})` : 'automatisch uit de gegevens (AI niet bereikbaar)'}
       ${meta.used?.length ? ` · gebruikte gegevens: ${meta.used.join(', ')}` : ''}
@@ -135,6 +141,17 @@ export function ChatPage({ param }) {
     }
   };
 
+  const confirmProposal = async (id) => {
+    setError(null);
+    try {
+      await api(`/chat/${id}/confirm`, { method: 'POST' });
+    } catch (e) {
+      setError(e.message);
+    }
+    // Het bericht is ter plekke aangepast: opnieuw ophalen.
+    await api('/chat').then((d) => merge(d.messages)).catch(() => {});
+  };
+
   const clear = async () => {
     if (!confirm('Het hele gesprek wissen?')) return;
     await api('/chat', { method: 'DELETE' });
@@ -149,8 +166,8 @@ export function ChatPage({ param }) {
       ${messages.length > 0 && html`<button class="btn btn-ghost btn-sm" onClick=${clear}>Gesprek wissen</button>`}
     </section>
     <p class="muted small">
-      Nova beantwoordt vragen over de gegevens in deze app (signalen, koersen, sentiment, track record). Ze verzint geen cijfers en geeft geen
-      financieel advies. Je gesprek blijft 90 dagen op je eigen server.
+      Nova beantwoordt vragen over de gegevens in deze app (signalen, koersen, sentiment, track record, je eigen posities). Ze verzint geen cijfers en
+      geeft geen financieel advies. Een aankoop of verkoop kun je hier melden; die wordt pas opgeslagen als je bevestigt. Je gesprek blijft 90 dagen op je eigen server.
     </p>
     ${ai && !ai.up && html`<p class="notice warn">De AI (Ollama) is nu niet bereikbaar. Nova antwoordt dan met de ruwe gegevens bij je vraag. ${ai.error ?? ''}</p>`}
     ${ai?.up && ai.modelInstalled === false && html`<p class="notice warn">Het model <code>${ai.model}</code> is niet geïnstalleerd in Ollama (<code>ollama pull ${ai.model}</code>).</p>`}
@@ -160,7 +177,7 @@ export function ChatPage({ param }) {
       ${loaded && messages.length === 0 &&
       html`<p class="muted">Stel een vraag of kies een voorbeeld:</p>
         <div class="filters">${SUGGESTIONS.map((s) => html`<button class="chip" disabled=${busy || sending} onClick=${() => send(s)}>${s}</button>`)}</div>`}
-      <div class="bubbles" aria-live="polite">${messages.map((m) => html`<${Bubble} key=${m.id} m=${m} />`)}</div>
+      <div class="bubbles" aria-live="polite">${messages.map((m) => html`<${Bubble} key=${m.id} m=${m} onConfirm=${confirmProposal} />`)}</div>
       <div ref=${bottom}></div>
     </section>
 

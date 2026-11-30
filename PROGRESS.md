@@ -3,9 +3,9 @@
 > Lees dit bestand eerst bij elke nieuwe sessie. Volledige opdracht: `NOVA_PROMPT_NIEUW.md`.
 
 ## Status
-- **Fase 0 t/m 9 en fase B (back-ups) zijn klaar**, plus de hartslag-bewaking uit fase 14 (punt 3) (2026-11-30). Fase 9 is nog niet gecommit (de gebruiker zegt wanneer). Volgende: fase 10.
+- **Fase 0 t/m 10 en fase B (back-ups) zijn klaar**, plus de hartslag-bewaking uit fase 14 (punt 3) (2026-11-30). Volgende: fase 11 (wacht op go). Committen pas als de gebruiker het zegt.
 - **Deploy (2026-11-30):** de app is van de server gehaald en komt er pas weer op als alles klaar is. Controles op de server (Docker, Litestream, Ollama, Telegram) wachten dus tot dan; bij die nieuwe installatie de README volgen (incl. rechten op de snapshotmap).
-- Tests: `npm test` → 260/260 groen (o.a. Waarom-uitleg, zelflerend systeem, back-ups, retentie, herstel, Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`, uitkomsten, trefkans vs. toeval, checker, backtest, overzicht, muntdetail + grafiekdata, agent-paneel, chat, Telegram, meldingen, bewaking).
+- Tests: `npm test` → 281/281 groen (o.a. Mijn crypto, Waarom-uitleg, zelflerend systeem, back-ups, retentie, herstel, Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`, uitkomsten, trefkans vs. toeval, checker, backtest, overzicht, muntdetail + grafiekdata, agent-paneel, chat, Telegram, meldingen, bewaking).
 
 ## Afgerond
 - [x] Voorstel structuur, database-schema en faseplan (akkoord gekregen).
@@ -21,6 +21,16 @@
   - UI (PWA-shell, Preact+htm zonder build): login, Dashboard (laatste ronde, ontbrekende agents, "Nu vernieuwen"), Agents-pagina (aan/uit, gewicht, laatst gedraaid, duur, fouten, laadfouten), Systeem-pagina (RAM, schijf, Ollama, AI-wachtrij, taken 🟢🟠🔴); disclaimer op elke pagina; mobiel getest (375 px)
   - Docker: multi-stage `Dockerfile` (non-root, healthcheck), `docker-compose.yml` (app op 127.0.0.1, read-only fs; ollama zonder poorten met 6g/3 cpus + NUM_PARALLEL=1/MAX_LOADED_MODELS=1/KEEP_ALIVE=5m; litestream-sidecar), `docker/litestream.yml`
   - README: installatie, Caddy, beveiligingscontroles (Ollama-poort), audit, Litestream-herstel, "Zelf een agent maken"
+
+- [x] **Fase 10 — Mijn portfolio (handmatig)**
+  - Migratie `010_portfolio.sql`: `transactions`, `position_settings` (stop/doel), `position_status`, `position_status_log` (365 d; transacties blijven altijd)
+  - `portfolio/ledger.js`: gemiddelde aankoopprijs incl. kosten, verkopen met gerealiseerd resultaat, EUR én USD met de koers van de transactiedag (`fx.eurUsdOn`, anders laatst bekende koers, gemarkeerd als schatting). Verkopen meer dan je bezit wordt geweigerd, ook bij verwijderen van een aankoop
+  - `portfolio/status.js` (pure functie): 🔴 stop bereikt, dagslot onder steun (≥ 2× getest, berekend 5 dagen eerder) of onder het invalidatieniveau van toen, trendbreuk onder EMA200 (binnen 10 dagen), zwaar negatief nieuws (enkel nieuwsbronnen, trefwoord + negatief + enkel die munt, niet BTC/ETH), pump & dump die ≥ 15 % zakt · 🟠 momentum, sentiment, steun/stop dichtbij, langer onder EMA200, VERMIJDEN/hoog risico, unlock ≤ 14 d, twijfelnieuws · ⚪ bij ontbrekende of oude data. Drempels in `scoring.yaml` → `portfolio`
+  - `portfolio/service.js`: controle elk kwartier (`portfolio.bewaking`, 3/18/33/48) en na elke volledige ronde, nooit twee tegelijk; slechter = meteen, beter = pas na 2 u; Telegram bij wissel naar 🟠/🔴 met reden en vier keuzes met voor-/nadeel; stop/doel één melding (ook bij een uitschieter in de uurcandles); mislukt versturen wordt herhaald; posities in de dagelijkse samenvatting
+  - Chat: `portfolio/parse.js` herkent "Ik heb 0,5 SOL gekocht aan 180 dollar" met vaste regels (geen AI), vraagt wat ontbreekt, en slaat pas op na **Bevestigen** (`POST /api/chat/:id/confirm`, één keer). Vragen over "mijn crypto" krijgen de posities mee (zonder nieuwskoppen)
+  - UI: pagina **Mijn crypto** (💼; overzicht, invoer, posities met status/reden/keuzes/stop-doel/geschiedenis, transacties met bevestigd verwijderen), kaart "Jouw positie" op de muntpagina, onderste navigatie met korte labels. Service worker-cache → `nova-shell-v7`
+  - API `/api/portfolio` (GET, `POST/DELETE transactions`, `PUT settings/:coin`, `POST check`) met CSRF en validatie
+  - In de browser getest met wegwerpdata: overzicht, keuzes, te grote verkoop (foutmelding), verkoop, stop-validatie en -status, invoer via de chat met bevestigen, muntpagina, 375 px zonder horizontaal scrollen
 
 - [x] **Fase 9 — Uitgebreide uitleg**
   - **Waarom-sectie** op de muntpagina (`explain/why.js`, pure functie zonder AI; `explain/service.js` verzamelt de gegevens; in `GET /api/coins/:coin` als `why`): wat er nu gebeurt (trend, momentum, volume, sentiment met cijfers), altijd **beide** kanten (stijgen/dalen, uit technische analyse over 1d/4h/1h, volume, sentiment, 7d en Sentinel-risico's), scenario's boven weerstand / onder steun + vervalniveau, letpunten (wat het advies verandert, EMA200, RSI, MACD, BTC) + komende events, en zekerheid (factoren en agents per richting, redenen voor de betrouwbaarheid, trefkans van dit adviestype per meetmoment naast toeval; gecachet tot er nieuwe uitkomsten zijn). Verouderde of ontbrekende data wordt gemeld
@@ -111,7 +121,7 @@
   - Fallback-candles (zonder volume, ±48 1h / ±180 4h / ±30 1d) zijn te weinig voor EMA200 en deels voor Trendline (min. 60): die munten krijgen dan een waarschuwing of geen technische score
 
 ## Nog te doen
-- [ ] Fase 10 t/m 13, fase 14 zonder punt 3 (paper trading, verlieslimiet, PWA + Web Push + offline)
+- [ ] Fase 11 t/m 13, fase 14 zonder punt 3 (paper trading, verlieslimiet, PWA + Web Push + offline)
 
 ## Openstaand / niet geverifieerd
 - **Fase B — niet geverifieerd of beperkingen:**
@@ -178,6 +188,15 @@
   - Een nieuwe agent groeit met max. 10 %/keer (0,2 → 1,0 duurt ±17 succesvolle runs met telkens 30 nieuwe metingen). Bewust traag
   - Radar-drempels (fase 12) en hype-lanceringen (fase 13) leren nog niet mee: die fasen bestaan nog niet
   - "Leren" verandert de Trendline-score van een munt voor de signalen, maar de los berekende 1d-indicatoren op de muntpagina (`/api/coins`) gebruiken de standaardgewichten
+
+- **Fase 10 — wat niet geverifieerd is, afwijkingen en beperkingen:**
+  - **Eén onverklaarde crash** van de lokale testserver (Windows, Node 24, exitcode 3221226505, zonder uitvoer) rond de eerste invoer in de browser. Niet gereproduceerd in 10+ herhalingen (los script, kindproces, opnieuw in de browser). Op de server herstart Docker de app (`restart: unless-stopped`); let bij de eerste installatie in de logs op herstarts
+  - **Niet met echte Telegram** getest (nep-`fetch`); de wisselkoers van een dag is één keer echt opgehaald bij Frankfurter
+  - Bewaking draait elk kwartier op koersen van Radar: bij een snelle crash komt de melding vertraagd. Geen echte stop-order
+  - Nieuwsherkenning = trefwoorden in Engelse koppen; kan missen of vals alarm geven. Voor BTC/ETH nooit 🔴 door nieuws alleen
+  - De 🔴-regels (steun, invalidatie, trendbreuk, nieuws, pump & dump) zijn met nepdata getest, niet op echte marktbewegingen; drempels mogelijk bij te stellen
+  - Toegevoegd t.o.v. de opdracht: verkopen registreren (nodig om posities te sluiten; fase 11 bouwt hierop voor dagboek en belastingexport). Alleen munten uit `coins.yaml`. Trailing stop komt in fase 13
+  - Zonder Telegram geldt een melding als verwerkt; stel je het later in, dan komen oude statussen niet opnieuw
 
 - **Fase 9 — wat niet geverifieerd is en wat opviel:**
   - Niet tegen een echte Ollama getest: of `gemma3:4b` de langere gegevens goed gebruikt, hoe lang een antwoord duurt (meer invoer = trager op CPU) en het extra RAM van `num_ctx` 8192 (binnen de limiet van 6 GB verwacht, niet gemeten)
@@ -336,7 +355,8 @@ export default {
 - Fase 6: `chat_messages`
 - Fase 7: `notifications` (dedup), `push_subscriptions`
 - Fase 8: `model_versions` (gewichten, metrics, actief, uitleg NL), `learning_log`, `feedback`, kolom `signals.features_json`
-- Fase 10–11: `transactions` (koop/verkoop, EUR, fee, notitie), `position_settings` (stop/doel/trailing), `position_status`, `journal_evals`, `watchlist`, `alerts`, `weekly_reports`
+- Fase 10 (gebouwd): `transactions` (koop/verkoop, munt van invoer + wisselkoers, kosten, notitie), `position_settings` (stop/doel), `position_status`, `position_status_log`
+- Fase 11: `journal_evals`, `watchlist`, `alerts`, `weekly_reports`
 - Fase 12–13: `scam_checks`, `radar_tokens`, `hype_tokens`
 - Fase 14: `paper_accounts`, `paper_trades`, `loss_limits`
 

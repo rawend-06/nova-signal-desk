@@ -18,6 +18,7 @@ export function createChatRepo(db) {
   const history = db.prepare(`SELECT role, content FROM (
       SELECT id, role, content FROM chat_messages WHERE status = 'done' AND id < ? AND content != '' ORDER BY id DESC LIMIT ?
     ) ORDER BY id`);
+  const byId = db.prepare('SELECT * FROM chat_messages WHERE id = ?');
   const previousMeta = db
     .prepare("SELECT meta_json FROM chat_messages WHERE role = 'assistant' AND status = 'done' AND id < ? ORDER BY id DESC LIMIT 1")
     .pluck();
@@ -30,6 +31,10 @@ export function createChatRepo(db) {
     },
     finish(id, { status = 'done', content, meta = null }) {
       finish.run(status, content, meta ? JSON.stringify(meta) : null, id);
+    },
+    get: (id) => {
+      const r = byId.get(id);
+      return r ? map(r) : null;
     },
     /** Berichten met een id groter dan `id` (oud → nieuw). */
     after: (id, limit = 100) => after.all(id, limit).map(map),

@@ -49,6 +49,8 @@ async function main() {
   scheduler.add('meldingen.dagelijks', env.DAILY_SUMMARY_CRON, () => ctx.alerts.dailySummary());
   scheduler.add(SELF, '* * * * *', () => ctx.monitor.tick());
   scheduler.add('accuracy.uitkomsten', '*/30 * * * *', () => ctx.outcomeChecker.check());
+  // Net na Radar (elk kwartier): eigen posities, stop-loss en doelprijzen controleren.
+  scheduler.add('portfolio.bewaking', '3,18,33,48 * * * *', () => ctx.portfolio.check());
   scheduler.add('leren.nachtelijk', env.LEARNING_CRON, () => ctx.learning.run({ trigger: 'planning' }));
   scheduler.add('onderhoud.opschonen', '17 * * * *', () => {
     const sessions = ctx.sessionsRepo.purgeExpired();
@@ -60,6 +62,7 @@ async function main() {
     const chat = ctx.chatRepo.purgeOlderThan(Date.now() - 90 * 864e5);
     ctx.notificationsRepo.purgeOlderThan(Date.now() - 90 * 864e5);
     ctx.learningRepo.purgeLogOlderThan(Date.now() - 365 * 864e5); // modelversies en feedback blijven altijd
+    ctx.portfolioRepo.purgeLogOlderThan(Date.now() - 365 * 864e5); // transacties blijven altijd
     log.debug('Opgeschoond', { sessions, attempts, runs, market, pulse, reports, chat });
   });
 

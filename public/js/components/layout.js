@@ -1,6 +1,6 @@
 import { html } from '../lib.js';
 
-const ICONS = { dashboard: '📊', chat: '💬', agents: '🤖', trackrecord: '🎯', geleerd: '🧠', systeem: '⚙️' };
+const ICONS = { dashboard: '📊', portfolio: '💼', chat: '💬', agents: '🤖', trackrecord: '🎯', geleerd: '🧠', systeem: '⚙️' };
 
 export function Disclaimer() {
   return html`<p class="disclaimer">⚠️ Geen financieel advies. Jij beslist.</p>`;
@@ -27,7 +27,7 @@ export function Layout({ route, routes, user, onLogout, children }) {
         ${tabs.map(
           ([key, r]) =>
             html`<a href=${`#/${key}`} class=${key === activeKey ? 'active' : ''}
-              ><span aria-hidden="true">${ICONS[key]}</span><span>${r.title}</span></a
+              ><span aria-hidden="true">${ICONS[key]}</span><span>${r.short ?? r.title}</span></a
             >`,
         )}
       </nav>

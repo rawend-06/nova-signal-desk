@@ -355,6 +355,38 @@ hebben geen momentopname en tellen niet mee.
   wordt in je browser verkleind); die gaat naar `OLLAMA_VISION_MODEL`, wordt niet bewaard en het antwoord is een indruk, geen analyse.
   Berichten van externe bronnen (Reddit, RSS) gaan nooit naar het model. Gesprekken blijven 90 dagen in je eigen database; "Gesprek wissen" verwijdert ze meteen.
 
+## Mijn crypto (je eigen posities)
+
+Op de pagina **Mijn crypto** voer je zelf je aankopen en verkopen in (munt, aantal, prijs per stuk in euro of dollar, datum,
+eventueel kosten en een notitie). Meerdere aankopen per munt kan. Alles staat alleen in je eigen database (en dus ook in de
+back-ups); er is **geen koppeling met een wallet of exchange** en de app plaatst nooit orders. Alleen munten uit
+`config/coins.yaml` kun je bijhouden.
+
+- **Via de chat:** *"Ik heb 0,5 SOL gekocht aan 180 dollar"* (ook `gisteren`, een datum, `verkocht`, `met 2 euro kosten`).
+  Dit wordt met vaste regels begrepen (niet door de AI), eerst getoond en pas opgeslagen als je op **Bevestigen** klikt.
+  "aan 180" is de prijs per stuk; "voor 90" is het totaalbedrag.
+- **Per positie:** huidige waarde, winst/verlies in euro en %, gemiddelde aankoopprijs (met kosten) en het signaal van Nova.
+  Dollarprijzen worden omgerekend met de wisselkoers van de aankoopdag (ECB via Frankfurter); is die niet op te halen, dan
+  staat erbij dat de koers geschat is.
+- **Bewaking** (elk kwartier en na elke analyse-ronde):
+
+| Status | Wanneer |
+|---|---|
+| 🔴 echt slecht | je stop-loss is bereikt · dagslot onder een belangrijke steun of onder het invalidatieniveau van enkele dagen eerder · recente breuk onder EMA200 (dagkaart) · zwaar negatief nieuws (hack, delisting, rechtszaak …) · een pump & dump zakt in |
+| 🟠 opletten | momentum zwakt af · negatief sentiment · belangrijke steun of je stop-loss komt dichtbij · al langer onder EMA200 · advies VERMIJDEN of hoog risico · token-unlock gepland · twijfelachtig nieuws |
+| 🟢 gezond | niets van het bovenstaande, mét verse koersgegevens |
+| ⚪ onbekend | te weinig of verouderde gegevens (dan zeggen we niet dat het goed gaat) |
+
+  Bij 🟠 en 🔴 staat er **waarom**, met de keuzes (houden, deels verkopen/winst nemen, stop-loss, verkopen overwegen) en de
+  voor- en nadelen. Er wordt niets aanbevolen: jij kiest. Een slechtere status geldt meteen, een betere pas als ze 2 uur
+  aanhoudt. Drempels: `config/scoring.yaml` → `portfolio`.
+- **Stop-loss en doelprijs** per positie (euro of dollar): je krijgt één melding als de koers ze bereikt, ook bij een korte
+  uitschieter tussen twee controles (op basis van de uurcandles). Na het aanpassen wordt de prijs opnieuw bewaakt.
+- **Meldingen (Telegram):** meteen bij een wissel naar 🔴 of 🟠 en bij stop/doel; je posities staan ook in de samenvatting van 08:00.
+
+Let op: de nieuwsherkenning werkt met trefwoorden in (Engelstalige) koppen en kan zich vergissen; lees het bericht zelf.
+Een app die elk kwartier kijkt, is geen vervanging voor een echte stop-order bij je exchange.
+
 ## Meldingen via Telegram en bewaking
 
 De app kan je een Telegram-bericht sturen bij: een **nieuw sterk signaal** (KOPEN OVERWEGEN dat het vorige keer niet was),
@@ -482,6 +514,7 @@ src/
   notify/                         Telegram (telegram.js), dedup (notifier.js), signaal- en dagmeldingen (alerts.js)
   accuracy/, backtest/            uitkomsten meten, trefkans vs. toeval, backtest-engine
   scoring/                        signaal-engine (engine.js), niveaus (tradeLevels.js), basisscore (aggregate.js)
+  portfolio/                      Mijn crypto: posities (ledger.js), bewaking (status.js), keuzes, chatherkenning, dienst
   explain/                        de "Waarom?"-sectie: teksten uit de cijfers (why.js) + gegevens verzamelen (service.js)
   learning/                       zelflerend systeem: kenmerken + narekenen (features.js), leer-job (learner.js),
                                   segmenten (segments.js), statistiek (stats.js), uitleg (explain.js), dienst (service.js)

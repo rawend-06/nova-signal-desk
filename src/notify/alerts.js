@@ -29,7 +29,7 @@ export function signalMessage(s, levels) {
   return lines.join('\n');
 }
 
-export function createAlerts({ notifier, signalsRepo, runsRepo, config, monitor = null, timezone = 'Europe/Brussels', learningRepo = null }) {
+export function createAlerts({ notifier, signalsRepo, runsRepo, config, monitor = null, timezone = 'Europe/Brussels', learningRepo = null, portfolio = null }) {
   const levels = config.scoring.confidenceLevels;
 
   /** Na een volledige ronde: nieuwe sterke signalen en pump & dump-waarschuwingen. */
@@ -78,6 +78,9 @@ export function createAlerts({ notifier, signalsRepo, runsRepo, config, monitor 
       const risky = signals.filter((s) => (s.warnings ?? []).length && s.advice !== ADVICE.AVOID).slice(0, 3);
       for (const s of risky) lines.push(`⚠️ ${s.coin}: ${s.warnings[0]}`);
     }
+    // Fase 10: je eigen posities.
+    const mine = portfolio?.summaryLines(now) ?? [];
+    if (mine.length) lines.push('', ...mine);
     // Fase 8: nieuw geleerd model in het afgelopen etmaal?
     const learned = (learningRepo?.listVersions(5) ?? []).filter((v) => v.source === 'leren' && now - v.createdAt < 24 * HOUR);
     for (const v of learned) lines.push(`\n🧠 Nova heeft iets geleerd: modelversie v${v.id} (${v.changes.length} aanpassing(en)). Uitleg en terugzetten op de pagina "Geleerd".`);

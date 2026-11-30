@@ -16,6 +16,8 @@ import { createNotificationsRepo } from './db/repos/notifications.js';
 import { createLearningRepo } from './db/repos/learning.js';
 import { createLearning } from './learning/service.js';
 import { createExplainer } from './explain/service.js';
+import { createPortfolioRepo } from './db/repos/portfolio.js';
+import { createPortfolio } from './portfolio/service.js';
 import { createTelegram } from './notify/telegram.js';
 import { createNotifier } from './notify/notifier.js';
 import { createAlerts } from './notify/alerts.js';
@@ -99,9 +101,27 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
   });
   const learningRepo = createLearningRepo(db);
   const learning = createLearning({ repo: learningRepo, config, log: log.child('leren'), notifier });
-  const alerts = createAlerts({ notifier, signalsRepo, runsRepo, config, monitor, timezone: env.TZ, learningRepo });
+  const portfolioRepo = createPortfolioRepo(db);
+  const portfolio = createPortfolio({
+    repo: portfolioRepo,
+    candlesRepo,
+    marketRepo,
+    signalsRepo,
+    runsRepo,
+    pulseRepo,
+    sources,
+    config,
+    notifier,
+    log: log.child('portfolio'),
+    timezone: env.TZ,
+  });
+  const alerts = createAlerts({ notifier, signalsRepo, runsRepo, config, monitor, timezone: env.TZ, learningRepo, portfolio });
   const nova = createNova({
-    onRound: (res) => alerts.announceRound(res.runId),
+    // Na een volledige ronde: eerst de signaalmeldingen, dan je eigen posities met de nieuwe signalen.
+    onRound: async (res) => {
+      await alerts.announceRound(res.runId).catch((err) => log.error('Signaalmeldingen mislukt', { err }));
+      await portfolio.check();
+    },
     agents,
     loadErrors,
     agentSettingsRepo,
@@ -123,12 +143,14 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
   const explainer = createExplainer({ config, signalsRepo, marketRepo, pulseRepo, runsRepo, candlesRepo, outcomesRepo });
   const chatRepo = createChatRepo(db);
   const chat = createChat({
+    portfolio,
+    coins: config.coins.coins,
     ollama,
     aiQueue,
     chatRepo,
     log: log.child('chat'),
     timeoutMs: env.AI_TASK_TIMEOUT_MS,
-    context: createChatContext({ config, signalsRepo, reportsRepo, marketRepo, runsRepo, candlesRepo, outcomesRepo, nova, reporter, learningRepo, explainer }),
+    context: createChatContext({ config, signalsRepo, reportsRepo, marketRepo, runsRepo, candlesRepo, outcomesRepo, nova, reporter, learningRepo, explainer, portfolio }),
   });
 
   return {
@@ -169,5 +191,7 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     learningRepo,
     learning,
     explainer,
+    portfolioRepo,
+    portfolio,
   };
 }

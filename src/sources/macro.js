@@ -27,6 +27,19 @@ export function createFearGreed({ http }) {
 
 export function createFx({ http }) {
   return {
+    /** Koers op een datum (JJJJ-MM-DD); in het weekend geeft de ECB de laatste werkdag ervoor. */
+    async eurUsdOn(date, { signal } = {}) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Wisselkoers: ongeldige datum');
+      const { data } = await http.getJson(`https://api.frankfurter.dev/v1/${date}?base=USD&symbols=EUR`, {
+        source: 'fx',
+        ttlMs: 6 * 3_600_000,
+        signal,
+      });
+      const eur = Number(data?.rates?.EUR);
+      if (!Number.isFinite(eur) || eur <= 0) throw new Error('Wisselkoers: onverwacht antwoord');
+      return { eurPerUsd: eur, date: data.date ?? null };
+    },
+
     /** → { eurPerUsd, usdPerEur, date } */
     async eurUsd({ signal } = {}) {
       const { data, stale } = await http.getJson('https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR', {

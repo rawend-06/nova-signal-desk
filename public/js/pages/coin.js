@@ -6,6 +6,7 @@ import { AdviceBadge, SignalBody, num, pct, riskWord, riskClass } from '../compo
 import { Feedback } from '../components/feedback.js';
 import { Term } from '../components/term.js';
 import { WhyCard } from '../components/why.js';
+import { StatusBadge, Reasons, eur, signedEur, signedPct } from './portfolio.js';
 import { CandleChart, EMA_COLORS } from '../components/chart.js';
 import { SentimentArrow } from '../components/overview.js';
 
@@ -149,6 +150,17 @@ function Freshness({ f }) {
   </section>`;
 }
 
+/** Jouw positie in deze munt (uit "Mijn crypto"), als je er een hebt. */
+function MyPosition({ p }) {
+  if (!p) return null;
+  return html`<section class="card">
+    <div class="page-head tight"><h2>Jouw positie</h2><${StatusBadge} status=${p.status?.status ?? 'onbekend'} /></div>
+    <p>Waarde ${eur(p.valueEur)} · <span class=${tone(p.pnlEur)}>${signedEur(p.pnlEur)} (${signedPct(p.pnlPct)})</span></p>
+    ${p.status?.reasons.length > 0 && html`<${Reasons} reasons=${p.status.reasons.slice(0, 3)} />`}
+    <p class="small"><a href="#/portfolio">Details en keuzes in Mijn crypto →</a></p>
+  </section>`;
+}
+
 export function CoinPage({ param }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -179,6 +191,8 @@ export function CoinPage({ param }) {
       </div>
       ${s && html`<div class="verdict-box"><${AdviceBadge} advice=${s.advice} /><div class="small muted">score ${num(s.score)} <${Term} k="score" /> · betrouwbaarheid ${s.confidenceLevel} (${pct(s.confidence)}) <${Term} k="betrouwbaarheid" /> · risico <span class=${riskClass(s.risk)}>${riskWord(s.risk)}</span> <${Term} k="risico" /></div></div>`}
     </section>
+
+    <${MyPosition} p=${data.position} />
 
     <${ChartCard} symbol=${coin.symbol} />
 

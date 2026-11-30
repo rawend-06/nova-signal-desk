@@ -113,3 +113,20 @@ learning:
   minTestSamples: 20     # minimaal aantal toets-signalen
   minImprovement: 0      # het nieuwe model moet op de toets strikt beter scoren dan het oude
   feedbackWeight: 0.3    # jouw duim omhoog/omlaag telt als 0,3 meting (en samen nooit meer dan de helft)
+
+# Mijn crypto (fase 10): wanneer krijgt een positie die je bezit 🟠 opletten of 🔴 echt slecht?
+# 🔴 = stop-loss bereikt, dagslot onder een belangrijke steun of onder het invalidatieniveau, trendbreuk onder
+#      EMA200 (dagkaart), zwaar negatief nieuws, of een pump & dump die inzakt.
+portfolio:
+  priceMaxAgeHours: 3      # oudere koers = niet bewaken (status "onbekend")
+  supportLookbackDays: 5   # steun en invalidatieniveau van zoveel dagen eerder (die niveaus schuiven mee)
+  supportBreakPct: 1       # pas "gebroken" als het dagslot minstens 1 % onder de steun ligt
+  trendBreakDays: 10       # onder EMA200 gezakt binnen zoveel dagen = trendbreuk (🔴); langer = 🟠
+  stopNearPct: 3           # 🟠 als de koers binnen 3 % boven je stop-loss zit
+  rsiWeak: 45              # 🟠 bij MACD onder de signaallijn én RSI onder deze waarde
+  sentimentTurn: -15       # 🟠 bij sentiment op of onder deze score
+  highRisk: 0.7            # 🟠 bij risico van Sentinel vanaf deze waarde
+  newsHours: 48            # negatief nieuws van de laatste 48 u
+  pumpDropPct: 15          # 🔴 als een pump & dump zoveel % onder de top van 3 dagen zakt
+  unlockDays: 14           # 🟠 bij een token-unlock binnen zoveel dagen
+  improveAfterHours: 2     # een betere status pas na 2 u bevestigen (een slechtere meteen)
