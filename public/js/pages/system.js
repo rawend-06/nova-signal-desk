@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { Backups } from '../components/backups.js';
 import { api, html, fmtAgo, fmtBytes, fmtDateTime, fmtDuration } from '../lib.js';
 
 const dot = (tone) => html`<span class=${`dot dot-${tone}`} aria-hidden="true"></span>`;
@@ -8,7 +9,7 @@ const LEVEL = {
   bad: ['🔴', 'probleem'],
 };
 const Level = ({ level }) => html`<span title=${LEVEL[level][1]} aria-label=${LEVEL[level][1]} role="img">${LEVEL[level][0]}</span>`;
-const KIND = { signal: 'Nieuw signaal', pump_dump: 'Pump & dump', daily: 'Dagelijkse samenvatting', monitor: 'Bewaking', test: 'Test' };
+const KIND = { signal: 'Nieuw signaal', pump_dump: 'Pump & dump', daily: 'Dagelijkse samenvatting', monitor: 'Bewaking', backup: 'Back-up', test: 'Test' };
 const SENT = { sent: 'verstuurd', failed: 'mislukt', skipped: 'niet verstuurd (Telegram niet ingesteld)' };
 
 /** Meldingen via Telegram: status, testknop en wat er recent verstuurd is. */
@@ -173,6 +174,8 @@ export function SystemPage() {
         </table>
       </div>
     </section>
+
+    <${Backups} />
 
     <${Notifications} />
   `;

@@ -19,7 +19,7 @@ COPY src ./src
 COPY public ./public
 COPY config ./config
 COPY scripts ./scripts
-RUN mkdir -p /data && chown node:node /data
+RUN mkdir -p /data /backups && chown node:node /data /backups
 
 # Nooit als root draaien.
 USER node

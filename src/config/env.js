@@ -34,6 +34,9 @@ const schema = z.object({
 
   ANALYSIS_CRON: z.string().min(1).default('0 * * * *'),
   DAILY_SUMMARY_CRON: z.string().min(1).default('0 8 * * *'),
+  // Back-ups: map voor de dagelijkse snapshots (leeg = DATA_DIR/backups) en wanneer.
+  BACKUP_DIR: z.string().default(''),
+  BACKUP_CRON: z.string().min(1).default('0 4 * * *'),
   // Telegram-meldingen (optioneel): maak een bot met @BotFather en vraag je chat-id op.
   TELEGRAM_BOT_TOKEN: z.string().regex(/^(\d{5,}:[\w-]{20,})?$/, 'Ongeldig bot-token (verwacht 123456:ABC…)').default(''),
   TELEGRAM_CHAT_ID: z.string().regex(/^(-?\d{3,}|@\w{4,})?$/, 'Ongeldig chat-id (een getal, of @kanaalnaam)').default(''),
@@ -85,6 +88,7 @@ export function loadEnv(overrides = {}, { loadDotEnv = true } = {}) {
     ...env,
     TRUST_PROXY: parseTrustProxy(env.TRUST_PROXY),
     DATA_DIR: path.resolve(env.DATA_DIR),
+    BACKUP_DIR: path.resolve(env.BACKUP_DIR || path.join(env.DATA_DIR, 'backups')),
     PUBLIC_ORIGIN: env.PUBLIC_ORIGIN ? new URL(env.PUBLIC_ORIGIN).origin : '',
   });
 }

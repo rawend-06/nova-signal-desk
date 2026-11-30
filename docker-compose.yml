@@ -17,11 +17,14 @@ services:
       NODE_ENV: production
       DATA_DIR: /data
       OLLAMA_URL: http://ollama:11434
+      BACKUP_DIR: /backups
       TZ: Europe/Brussels
     ports:
       - "127.0.0.1:${APP_PORT:-3000}:3000"
     volumes:
       - ./data:/data
+      # Dagelijkse snapshots (host-map liefst op een andere schijf).
+      - ${BACKUP_PATH:-./backups/snapshots}:/backups
     depends_on:
       - ollama
     networks: [nova]

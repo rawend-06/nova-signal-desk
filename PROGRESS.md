@@ -3,8 +3,9 @@
 > Lees dit bestand eerst bij elke nieuwe sessie. Volledige opdracht: `NOVA_PROMPT_NIEUW.md`.
 
 ## Status
-- **Fase 0 t/m 7 zijn klaar**, plus de hartslag-bewaking uit fase 14 (punt 3) (2026-11-12). Volgende: fase B (back-ups), daarna fase 8 (wacht op go).
-- Tests: `npm test` → 207/207 groen (o.a. Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`, uitkomsten, trefkans vs. toeval, checker, backtest, overzicht, muntdetail + grafiekdata, agent-paneel, chat, Telegram, meldingen, bewaking).
+- **Fase 0 t/m 7 en fase B (back-ups) zijn klaar**, plus de hartslag-bewaking uit fase 14 (punt 3) (2026-11-30). Volgende: fase 8 (wacht op go).
+- **Deploy (2026-11-30):** de app is van de server gehaald en komt er pas weer op als alles klaar is. Controles op de server (Docker, Litestream, Ollama, Telegram) wachten dus tot dan; bij die nieuwe installatie de README volgen (incl. rechten op de snapshotmap).
+- Tests: `npm test` → 228/228 groen (o.a. back-ups, retentie, herstel, Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`, uitkomsten, trefkans vs. toeval, checker, backtest, overzicht, muntdetail + grafiekdata, agent-paneel, chat, Telegram, meldingen, bewaking).
 
 ## Afgerond
 - [x] Voorstel structuur, database-schema en faseplan (akkoord gekregen).
@@ -20,6 +21,14 @@
   - UI (PWA-shell, Preact+htm zonder build): login, Dashboard (laatste ronde, ontbrekende agents, "Nu vernieuwen"), Agents-pagina (aan/uit, gewicht, laatst gedraaid, duur, fouten, laadfouten), Systeem-pagina (RAM, schijf, Ollama, AI-wachtrij, taken 🟢🟠🔴); disclaimer op elke pagina; mobiel getest (375 px)
   - Docker: multi-stage `Dockerfile` (non-root, healthcheck), `docker-compose.yml` (app op 127.0.0.1, read-only fs; ollama zonder poorten met 6g/3 cpus + NUM_PARALLEL=1/MAX_LOADED_MODELS=1/KEEP_ALIVE=5m; litestream-sidecar), `docker/litestream.yml`
   - README: installatie, Caddy, beveiligingscontroles (Ollama-poort), audit, Litestream-herstel, "Zelf een agent maken"
+
+- [x] **Fase B — Back-ups**
+  - `backup/snapshot.js`: SQLite backup-API → tijdelijk bestand → `journal_mode=DELETE` (één bestand) → `integrity_check` → pas dan de definitieve naam. Map `BACKUP_DIR` (Docker: `/backups` ← `BACKUP_PATH`), taak `backup.dagelijks` (`BACKUP_CRON`, 04:00), inhaalback-up bij de start als de laatste > 26 u oud is
+  - `backup/files.js`: retentie 7 dagelijkse + 4 wekelijkse (de 4 weken vóór de dagelijkse reeks) + 3 veiligheidskopieën; snapshots van vandaag en gisteren blijven altijd (een handmatige back-up verdringt die van vannacht niet); opruimen alleen na een geslaagde back-up
+  - `backup/restore.js`: bij de start automatisch herstel vanaf de nieuwste **geldige** snapshot als de database corrupt, leeg of verdwenen is (niet bij rechten- of schijffouten); stuk bestand → `data/corrupt/`. Handmatig terugzetten = klaarzetten (`restore-pending.json`) + herstart, met veiligheidskopie vooraf; sessies en bewakingstoestand worden gewist
+  - Meldingen: back-up mislukt (cooldown 6 u), automatisch hersteld, teruggezet, terugzetten mislukt
+  - API `/api/backups` (lijst, nu maken, downloaden, terugzetten met bevestiging + CSRF), kaart "Back-ups" op de Systeem-pagina, `npm run restore`, README-sectie incl. kopie naar een tweede apparaat. Service worker-cache → `nova-shell-v4`
+  - Lokaal in de browser getest (met wegwerpdata): maken, terugzetten met herstart en opnieuw inloggen, automatisch herstel na een bewust stukgemaakte database, mobiel
 
 - [x] **Fase 7 — Automatisatie & meldingen** + **Fase 14, punt 3 — hartslag-bewaking**
   - **Planning:** koersen (Radar) elke 15 min, sentiment (Pulse) elke 30 min, uitkomsten elk half uur stonden er al; de volledige analyse draait nu **elk uur** (`ANALYSIS_CRON` stond op elke 3 uur), de dagelijkse samenvatting om 08:00 (`DAILY_SUMMARY_CRON`, Europe/Brussels) en de bewaking elke minuut. Het interval van elke taak komt uit zijn cron-planning (`scheduler.list()` → `intervalMs`)
@@ -84,9 +93,16 @@
   - Fallback-candles (zonder volume, ±48 1h / ±180 4h / ±30 1d) zijn te weinig voor EMA200 en deels voor Trendline (min. 60): die munten krijgen dan een waarschuwing of geen technische score
 
 ## Nog te doen
-- [ ] Fase B (back-ups), fase 8 t/m 13, fase 14 zonder punt 3 (paper trading, verlieslimiet, PWA + Web Push + offline)
+- [ ] Fase 8 t/m 13, fase 14 zonder punt 3 (paper trading, verlieslimiet, PWA + Web Push + offline)
 
 ## Openstaand / niet geverifieerd
+- **Fase B — niet geverifieerd of beperkingen:**
+  - **Niet in Docker getest** (volume `/backups`, rechten uid 1000, herstart via `restart: unless-stopped`): de herstart is lokaal nagebootst met een lus. Bij een bestaande installatie eerst `chown 1000:1000` op de snapshotmap (README)
+  - **Litestream na een herstel niet getest**: de app kan de sidecar niet herstarten; README en melding vragen `docker compose restart litestream`
+  - Telegram-meldingen over back-ups alleen met een nep-notifier getest
+  - Automatisch herstel gebeurt alleen **bij het opstarten** (`quick_check`); corruptie tijdens het draaien merk je doordat de nachtelijke back-up mislukt (melding), daarna herstarten
+  - Er wordt automatisch uit de snapshots hersteld, niet uit Litestream (die kan recenter zijn: handmatig, zie README)
+  - Back-ups zijn niet versleuteld; wie het bestand heeft, heeft alle gegevens
 - **Afwijkingen van de opdracht in fase 3 (graag bevestigen):**
   - Sentiment via lexicon, **niet via Ollama** (opdracht: Ollama met lexicon als fallback). Reden: zuinige modus + de AI-wachtrij is traag; Pulse draait elke 30 min over honderden posts. Kan later als optionele verfijning bovenop de lexicon-score.
   - **Telegram als bron niet gebouwd** (kanalen lezen; de Telegram-bot voor meldingen bestaat wel sinds fase 7) (was optioneel; GramJS is zwaar en vraagt een interactieve login). `telegram:` in `accounts.yaml` wordt genegeerd met een melding.

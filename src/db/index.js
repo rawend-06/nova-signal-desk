@@ -9,14 +9,19 @@ export const MIGRATIONS_DIR = path.resolve(import.meta.dirname, 'migrations');
 export function openDatabase(file) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new Database(file);
-  db.pragma('journal_mode = WAL'); // nodig voor Litestream + gelijktijdig lezen
-  db.pragma('synchronous = NORMAL');
-  db.pragma('foreign_keys = ON');
-  db.pragma('busy_timeout = 5000');
+  try {
+    db.pragma('journal_mode = WAL'); // nodig voor Litestream + gelijktijdig lezen
+    db.pragma('synchronous = NORMAL');
+    db.pragma('foreign_keys = ON');
+    db.pragma('busy_timeout = 5000');
+  } catch (err) {
+    db.close(); // anders blijft een stuk bestand vergrendeld en kan het niet hersteld worden
+    throw err;
+  }
   return db;
 }
 
-/** Snelle integriteitscontrole. De volledige `integrity_check` draait na back-ups (fase B). */
+/** Snelle integriteitscontrole (bij de start). Back-ups krijgen de volledige `integrity_check`. */
 export function checkIntegrity(db, { full = false } = {}) {
   const rows = db.pragma(full ? 'integrity_check' : 'quick_check');
   const values = rows.map((r) => Object.values(r)[0]);

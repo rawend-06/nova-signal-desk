@@ -14,7 +14,7 @@ nieuws en sentiment tot **KOPEN OVERWEGEN / WACHTEN / VERMIJDEN** per munt, met 
 | 📰 **Pulse** | Nieuws en sentiment |
 | 🛡️ **Sentinel** | Risico, scam-checks en portfolio-bewaking |
 
-**Status:** fase 0 (basis), fase 1 (data-laag: Radar) en fase 2 (Trendline) zijn klaar; zie [PROGRESS.md](PROGRESS.md) voor het plan.
+**Status:** fase 0 t/m 7, fase B (back-ups) en de hartslag-bewaking zijn klaar; zie [PROGRESS.md](PROGRESS.md) voor het plan.
 
 ---
 
@@ -27,8 +27,8 @@ git clone <jouw-repo> nova-signal-desk
 cd nova-signal-desk
 cp .env.example .env
 nano .env                         # pas aan waar nodig
-mkdir -p data backups/litestream
-sudo chown -R 1000:1000 data      # de app draait als gebruiker "node" (uid 1000)
+mkdir -p data backups/litestream backups/snapshots
+sudo chown -R 1000:1000 data backups/snapshots   # de app draait als gebruiker "node" (uid 1000)
 docker compose up -d --build
 ```
 
@@ -117,22 +117,93 @@ Doe dit bv. maandelijks, en herbouw daarna: `docker compose build --pull && dock
 
 ## Back-ups
 
-Vanaf fase 0 draait **Litestream**: elke wijziging aan `data/nova.db` wordt doorlopend gekopieerd
-naar `LITESTREAM_REPLICA_PATH` (standaard `./backups/litestream`). Zet dat pad liefst op een
-**andere schijf**: een kopie op dezelfde schijf beschermt niet tegen een kapotte schijf.
+Er zijn twee lagen, die elkaar aanvullen:
 
-Dagelijkse snapshots, integriteitscontrole, automatisch herstel en een herstelknop volgen in fase B.
+| Laag | Wat | Waar (op de host) |
+|---|---|---|
+| **Litestream** | kopieert elke wijziging aan `data/nova.db` doorlopend (72 uur terug in de tijd) | `LITESTREAM_REPLICA_PATH` (standaard `./backups/litestream`) |
+| **Snapshots** | elke nacht om 04:00 een volledige kopie via de SQLite backup-API | `BACKUP_PATH` (standaard `./backups/snapshots`) |
 
-Handmatig herstellen vanaf Litestream (app gestopt):
+Zet beide paden liefst op een **andere schijf**: een kopie op dezelfde schijf beschermt niet tegen een kapotte schijf.
+De app moet in de snapshotmap kunnen schrijven:
+
+```bash
+sudo mkdir -p backups/snapshots && sudo chown -R 1000:1000 backups/snapshots   # of jouw eigen BACKUP_PATH
+```
+
+**Bestaande installatie bijwerken?** Voer dat commando uit vóór `docker compose up -d --build`, anders maakt Docker
+de map aan als `root` en mislukken de back-ups (je krijgt daar een melding van).
+
+### Hoe de snapshots werken
+
+- **Planning:** `BACKUP_CRON` (standaard `0 4 * * *`, Europe/Brussels). Was de app toen uit, dan volgt er een bij de volgende
+  start (als de laatste ouder is dan 26 uur). Een extra maken kan op **Systeem → Back-ups**.
+- **Controle:** elke back-up krijgt een `PRAGMA integrity_check`. Pas daarna wordt hij bewaard.
+- **Bewaren:** de nieuwste van elk van de laatste 7 dagen, plus de nieuwste van elk van de 4 weken daarvoor. Snapshots van vandaag
+  en gisteren blijven altijd allemaal staan. Oude worden alleen opgeruimd na een geslaagde back-up.
+- **Mislukt:** Telegram-melding, en de taak `backup.dagelijks` wordt 🟠 (na twee gemiste dagen 🔴) op de Systeem-pagina.
+
+### Automatisch herstel
+
+Is de database bij het opstarten **corrupt**, leeg of verdwenen (terwijl er back-ups zijn), dan zet de app zelf de nieuwste
+geldige snapshot terug en stuurt je een melding. Het stukke bestand blijft bewaard in `data/corrupt/` (laatste 3). Wat na de
+snapshot is toegevoegd, ontbreekt dan. Andere fouten (rechten, volle schijf) leiden **niet** tot herstel: de app stopt met een
+duidelijke fout. Wil je bewust met een lege database beginnen, verplaats dan ook de snapshotmap.
+
+### Downloaden en terugzetten
+
+**In de app:** Systeem → Back-ups → *Download* of *Terugzetten*. Bij terugzetten bewaart de app eerst de huidige gegevens als
+`voor-herstel-….db` (laatste 3), herstart ze en moet je opnieuw inloggen, met het wachtwoord van het moment van de back-up.
+De automatische herstart steunt op `restart: unless-stopped`; zonder Docker start je de app zelf opnieuw.
+
+**Met het script** (ook als je niet kan inloggen):
+
+```bash
+docker compose run --rm app node scripts/restore.js             # overzicht
+docker compose run --rm app node scripts/restore.js --latest    # of een bestandsnaam
+docker compose restart app litestream                           # hierbij wordt hij teruggezet
+```
+
+Herstart na elk herstel ook Litestream (`docker compose restart litestream`), zodat die met de nieuwe database verdergaat.
+
+### Kopie op een tweede apparaat
+
+Een back-up bevat al je gegevens, ook de wachtwoord-hash: bewaar hem op een toestel dat je vertrouwt.
+
+- **Naar je Windows-pc** (PowerShell op de pc, af en toe of via Taakplanner):
+
+  ```powershell
+  scp "gebruiker@server:/pad/naar/nova-signal-desk/backups/snapshots/*.db" "$HOME\nova-backups\"
+  ```
+
+  Maak de map `nova-backups` eerst één keer aan.
+- **Naar een externe schijf** op de server (bv. elke dag om 05:00, via `crontab -e`):
+
+  ```bash
+  0 5 * * * rsync -a /pad/naar/nova-signal-desk/backups/snapshots/ /mnt/externe-schijf/nova/
+  ```
+
+  Gebruik bewust geen `--delete`: dan neemt de tweede kopie een fout op de eerste niet over.
+- **Zonder commando's:** de knop *Download* op de Systeem-pagina.
+
+Een gedownloade back-up terugzetten op een nieuwe server: zet het bestand (met dezelfde naam) in de snapshotmap en gebruik
+het script hierboven.
+
+### Handmatig herstellen vanaf Litestream
+
+Voor een toestand van vlak vóór een probleem (app gestopt):
 
 ```bash
 docker compose stop app litestream
 mv data/nova.db data/nova.db.kapot
+rm -f data/nova.db-wal data/nova.db-shm
 docker run --rm -v "$PWD/data:/data" -v "$PWD/backups/litestream:/replica" \
   litestream/litestream:0.3.13 restore -o /data/nova.db file:///replica/nova.db
 sudo chown 1000:1000 data/nova.db
 docker compose up -d
 ```
+
+> Let op: ontbreekt `data/nova.db` en start je de app zonder deze stappen, dan herstelt ze zelf vanaf de nieuwste snapshot.
 
 ---
 
@@ -345,6 +416,7 @@ src/
   server.js, app.js, context.js   opstart, Express-app, samenstelling
   config/                         .env- en YAML-validatie
   db/                             SQLite, migraties, repositories
+  backup/                         snapshots, retentie, herstel
   auth/                           wachtwoorden, sessies, CSRF, rate limiting
   core/                           Nova (orchestrator), agent-contract/-loader, AI-wachtrij, planner
   agents/                         plug-in agents (+ _template.js)
@@ -356,6 +428,6 @@ src/
   routes/                         API-routes
 public/                           PWA zonder build-stap (Preact + htm + lightweight-charts)
 config/                           coins.yaml, accounts.yaml, scoring.yaml — zelf aan te passen
-scripts/                          create-user.js, backtest.js
+scripts/                          create-user.js, backtest.js, restore.js
 test/                             node:test
 ```

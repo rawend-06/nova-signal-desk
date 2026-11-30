@@ -1,4 +1,6 @@
 // Bouwt alle onderdelen van de app op één plek (handig voor server.js én tests).
+import path from 'node:path';
+import { createBackupService } from './backup/service.js';
 import { createUsersRepo } from './db/repos/users.js';
 import { createSessionsRepo } from './db/repos/sessions.js';
 import { createLoginAttemptsRepo } from './db/repos/loginAttempts.js';
@@ -70,6 +72,15 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
   const telegram = createTelegram({ token: env.TELEGRAM_BOT_TOKEN, chatId: env.TELEGRAM_CHAT_ID, ...(telegramFetch ? { fetchImpl: telegramFetch } : {}) });
   const notifier = createNotifier({ telegram, repo: notificationsRepo, log: log.child('melding') });
   const scheduler = createScheduler({ timezone: env.TZ, heartbeatsRepo, log: log.child('planner') });
+  const backup = createBackupService({
+    db,
+    dbFile: path.join(env.DATA_DIR, 'nova.db'),
+    dir: env.BACKUP_DIR,
+    timezone: env.TZ,
+    notifier,
+    heartbeatsRepo,
+    log: log.child('back-up'),
+  });
   const startedAt = Date.now();
   const monitor = createMonitor({
     heartbeatsRepo,
@@ -147,5 +158,6 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     notifier,
     alerts,
     monitor,
+    backup,
   };
 }

@@ -3,7 +3,9 @@ import path from 'node:path';
 import { loadEnv } from './config/env.js';
 import { loadConfigFiles } from './config/files.js';
 import { createLogger } from './core/logger.js';
-import { openDatabase, checkIntegrity, migrate } from './db/index.js';
+import { migrate } from './db/index.js';
+import { openWithRecovery } from './backup/restore.js';
+import { BACKUP_TASK } from './backup/service.js';
 import { loadAgents } from './core/agentLoader.js';
 import { createContext } from './context.js';
 import { createApp } from './app.js';
@@ -17,16 +19,15 @@ async function main() {
 
   // ── Database ──
   const dbFile = path.join(env.DATA_DIR, 'nova.db');
-  let db;
+  let opened;
   try {
-    db = openDatabase(dbFile);
-    const integrity = checkIntegrity(db);
-    if (!integrity.ok) throw new Error(`Integriteitscontrole mislukt: ${integrity.details.slice(0, 5).join('; ')}`);
+    // Zet een klaargezette back-up terug, of herstelt automatisch als de database corrupt is.
+    opened = await openWithRecovery({ dbFile, backupDir: env.BACKUP_DIR, timezone: env.TZ, log: log.child('herstel') });
   } catch (err) {
-    // Automatisch herstel vanaf de laatste back-up volgt in fase B.
-    log.error('Database is onleesbaar of corrupt. Herstel een back-up (zie README).', { file: dbFile, err });
+    log.error('Database kan niet geopend worden (zie README: "Back-ups")', { file: dbFile, err });
     process.exit(1);
   }
+  const { db, events } = opened;
   migrate(db, { log: log.child('db') });
 
   // ── Agents & context ──
@@ -44,6 +45,7 @@ async function main() {
         nova.runRound({ trigger: `planning:${agent.name}`, only: [agent.name] }),
       );
   }
+  scheduler.add(BACKUP_TASK, env.BACKUP_CRON, () => ctx.backup.run());
   scheduler.add('meldingen.dagelijks', env.DAILY_SUMMARY_CRON, () => ctx.alerts.dailySummary());
   scheduler.add(SELF, '* * * * *', () => ctx.monitor.tick());
   scheduler.add('accuracy.uitkomsten', '*/30 * * * *', () => ctx.outcomeChecker.check());
@@ -84,9 +86,17 @@ async function main() {
       process.exit(0);
     }, 10_000).unref();
   };
+  // Terugzetten van een back-up: netjes afsluiten; Docker (restart: unless-stopped) start de app opnieuw.
+  ctx.requestRestart = () => shutdown('back-up terugzetten');
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
   process.on('unhandledRejection', (err) => log.error('Onafgehandelde promise-fout', { err }));
+
+  // Herstel melden, en een gemiste back-up inhalen (fouten worden door de dienst zelf gemeld).
+  ctx.backup
+    .reportStartup(events)
+    .then(() => ctx.backup.catchUp())
+    .catch((err) => log.error('Back-up bij de start mislukt', { err }));
 }
 
 main().catch((err) => {
