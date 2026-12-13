@@ -9,7 +9,7 @@ const StartSchema = z.object({ password }).strict();
 const ConfirmSchema = z.object({ code }).strict();
 const ReauthSchema = z.object({ password, code }).strict();
 
-export function createSecurityRouter({ usersRepo, sessionsRepo, twoFactor, loginLimiter, log }) {
+export function createSecurityRouter({ usersRepo, sessionsRepo, twoFactor, loginLimiter, push, log }) {
   const router = Router();
 
   const parse = (schema, req, res) => {
@@ -48,6 +48,7 @@ export function createSecurityRouter({ usersRepo, sessionsRepo, twoFactor, login
     const result = twoFactor.confirm(req.user.id, data.code);
     if (result.error) return res.status(400).json({ error: result.error });
     const ended = sessionsRepo.deleteOthers(req.user.id, req.sessionIdHash);
+    push.removeOthers(req.sessionIdHash);
     log.info('Tweestapsverificatie ingeschakeld', { ip: req.ip, username: req.user.username });
     res.json({ recoveryCodes: result.recoveryCodes, otherSessionsEnded: ended });
   });
@@ -59,6 +60,7 @@ export function createSecurityRouter({ usersRepo, sessionsRepo, twoFactor, login
     if (!(await reauth(req, res, data))) return;
     twoFactor.disable(req.user.id);
     sessionsRepo.deleteOthers(req.user.id, req.sessionIdHash);
+    push.removeOthers(req.sessionIdHash);
     log.warn('Tweestapsverificatie uitgeschakeld', { ip: req.ip, username: req.user.username });
     res.json({ ok: true });
   });
@@ -73,6 +75,7 @@ export function createSecurityRouter({ usersRepo, sessionsRepo, twoFactor, login
   });
 
   router.post('/sessions/end-others', (req, res) => {
+    push.removeOthers(req.sessionIdHash);
     res.json({ ended: sessionsRepo.deleteOthers(req.user.id, req.sessionIdHash) });
   });
 

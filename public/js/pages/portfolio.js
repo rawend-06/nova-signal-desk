@@ -5,6 +5,8 @@ import { api, html, fmtAgo, fmtDateTime, fmtPrice, tone } from '../lib.js';
 import { AdviceBadge } from '../components/signals.js';
 import { Term } from '../components/term.js';
 import { parseNumber } from '../numbers.js';
+import { LossLimits } from '../components/limits.js';
+import { PaperView } from './paper.js';
 
 export const STATUS = {
   groen: { icon: '🟢', label: 'Gezond', cls: 'badge-good' },
@@ -234,19 +236,42 @@ function Transactions({ list, onSaved }) {
   </section>`;
 }
 
-export function PortfolioPage() {
+/** Twee tabbladen: je echte posities (#/portfolio) en het nepgeld (#/portfolio/nepgeld). */
+export function PortfolioPage({ param }) {
+  const paper = param === 'nepgeld';
+  return html`
+    <section class="page-head"><h1>Mijn crypto</h1></section>
+    <nav class="filters" aria-label="Soort portfolio">
+      <a class=${`chip ${paper ? '' : 'on'}`} aria-current=${paper ? null : 'page'} href="#/portfolio">Echte posities</a>
+      <a class=${`chip ${paper ? 'on' : ''}`} aria-current=${paper ? 'page' : null} href="#/portfolio/nepgeld">🧪 Nepgeld</a>
+    </nav>
+    ${paper ? html`<${PaperView} />` : html`<${RealPortfolio} />`}
+  `;
+}
+
+function RealPortfolio() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  const load = () => api('/portfolio').then(setData).catch((e) => setError(e.message));
+  const [limits, setLimits] = useState(null);
+  const load = async () => {
+    try {
+      const [portfolio, status] = await Promise.all([api('/portfolio'), api('/limits')]);
+      setData(portfolio);
+      setLimits(status);
+    } catch (e) {
+      setError(e.message);
+    }
+  };
   useEffect(() => {
     load();
   }, []);
   const saved = async (text) => {
     setNotice(text);
     await load();
+    window.dispatchEvent(new CustomEvent('nova:guard'));
   };
   const check = async () => {
     setBusy(true);
@@ -263,12 +288,13 @@ export function PortfolioPage() {
   if (error) return html`<p class="error">${error}</p>`;
   if (!data) return html`<p class="muted">Laden…</p>`;
   return html`
-    <section class="page-head"><h1>Mijn crypto</h1></section>
     ${notice && html`<p class="notice" role="status">${notice}</p>`}
+    ${limits?.rapid && html`<p class="notice warn" role="status">⚠️ ${limits.rapid}</p>`}
     ${data.positions.length > 0 && html`<${Summary} data=${data} onCheck=${check} busy=${busy} />`}
     <${TransactionForm} data=${data} onSaved=${saved} />
     ${data.positions.length === 0 && html`<section class="card"><p class="muted">Nog geen posities. Voeg je eerste aankoop toe.${data.totals.realizedEur ? ` Al gerealiseerd: ${signedEur(data.totals.realizedEur)}.` : ''}</p></section>`}
     <div class="positions">${data.positions.map((p) => html`<${Position} key=${p.coin} p=${p} onSaved=${saved} />`)}</div>
+    ${limits && html`<${LossLimits} key=${JSON.stringify(limits.limits)} data=${limits} onSaved=${saved} />`}
     <${Transactions} list=${data.transactions} onSaved=${saved} />
   `;
 }

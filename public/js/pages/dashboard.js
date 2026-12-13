@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, html, fmtAgo, fmtDateTime, fmtDuration, StatusBadge } from '../lib.js';
 import { ReportCard } from '../components/signals.js';
 import { OverviewTable } from '../components/overview.js';
+import { isOffline, loadSnapshot, saveSnapshot } from '../offline.js';
 
 export function DashboardPage() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [offlineSince, setOfflineSince] = useState(null);
   const poll = useRef(null);
   const reportPoll = useRef(null);
 
@@ -19,21 +21,32 @@ export function DashboardPage() {
       const pulse = await api('/pulse').catch(() => null);
       const signals = await api('/signals').catch(() => null);
       const overview = await api('/overview').catch(() => null);
-      setData({ runs, detail, market, pulse, signals, overview });
+      const next = { runs, detail, market, pulse, signals, overview };
+      setData(next);
+      setOfflineSince(null);
+      // Alleen een volledige set bewaren, zodat offline nooit een half dashboard toont.
+      if (overview && signals) saveSnapshot(next);
       // Schrijft Nova nog aan het rapport? Dan over een paar seconden opnieuw kijken.
       clearTimeout(reportPoll.current);
       if (signals?.reporter?.running || signals?.reporter?.queued) reportPoll.current = setTimeout(load, 5000);
       setError(null);
       return runs;
     } catch (e) {
-      setError(e.message);
+      const saved = isOffline(e) ? loadSnapshot() : null;
+      if (saved) {
+        setData(saved.data);
+        setOfflineSince(saved.ts);
+        setError(null);
+      } else setError(e.message);
       return [];
     }
   };
 
   useEffect(() => {
     load();
+    window.addEventListener('online', load);
     return () => {
+      window.removeEventListener('online', load);
       clearTimeout(poll.current);
       clearTimeout(reportPoll.current);
     };
@@ -67,11 +80,14 @@ export function DashboardPage() {
   return html`
     <section class="page-head">
       <h1>Dashboard</h1>
-      <button class="btn btn-primary" onClick=${refresh} disabled=${refreshing}>
+      <button class="btn btn-primary" onClick=${refresh} disabled=${refreshing || offlineSince != null}>
         ${refreshing ? 'Bezig met analyseren…' : '↻ Nu vernieuwen'}
       </button>
     </section>
     ${error && html`<p class="error">${error}</p>`}
+    ${offlineSince &&
+    html`<p class="notice warn" role="status">📴 Geen verbinding. Dit zijn de gegevens van ${fmtDateTime(offlineSince)} (${fmtAgo(offlineSince)}).
+      <button class="btn btn-sm" onClick=${load}>Opnieuw proberen</button></p>`}
     <${OverviewTable} data=${data ? (data.overview ?? { coins: [], thresholds: {}, sources: [] }) : null} />
     <${ReportCard} data=${data?.signals} />
 

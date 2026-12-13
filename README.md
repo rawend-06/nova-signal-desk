@@ -14,7 +14,7 @@ nieuws en sentiment tot **KOPEN OVERWEGEN / WACHTEN / VERMIJDEN** per munt, met 
 | 📰 **Pulse** | Nieuws en sentiment |
 | 🛡️ **Sentinel** | Risico, scam-checks en portfolio-bewaking |
 
-**Status:** fase 0 t/m 10, fase B (back-ups), de hartslag-bewaking en de beveiliging (met tweestapsverificatie) zijn klaar; zie [PROGRESS.md](PROGRESS.md) voor het plan.
+**Status:** fase 0 t/m 10, fase 14 (nepgeld-modus, verlieslimiet, installeerbare app met pushmeldingen), fase B (back-ups), de hartslag-bewaking en de beveiliging (met tweestapsverificatie) zijn klaar; zie [PROGRESS.md](PROGRESS.md) voor het plan.
 
 ---
 
@@ -418,6 +418,50 @@ back-ups); er is **geen koppeling met een wallet of exchange** en de app plaatst
 Let op: de nieuwsherkenning werkt met trefwoorden in (Engelstalige) koppen en kan zich vergissen; lees het bericht zelf.
 Een app die elk kwartier kijkt, is geen vervanging voor een echte stop-order bij je exchange.
 
+## Nepgeld-modus
+
+De app staat standaard in **nepgeld-modus** en zegt dat bovenaan elke pagina: begin pas met echt geld als het
+nepgeld-portfolio over een langere periode goed scoort. Je vindt het onder **Mijn crypto → 🧪 Nepgeld**.
+
+- **De signalen volgen:** een verzonnen rekening (standaard € 1.000, aan te passen bij opnieuw beginnen) koopt bij
+  KOPEN OVERWEGEN (maximaal 15 % van de rekening per munt, hoogstens 6 munten) en verkoopt bij de stop-loss, een dagslot
+  onder het invalidatieniveau of VERMIJDEN. Elke order kost fee en slippage. Controle elk kwartier en na elke ronde.
+- **Vergelijking:** naast "BTC kopen en houden" over dezelfde periode, met de grootste daling, het aantal afgesloten
+  trades en de betaalde kosten. Pas na 90 dagen en 20 afgesloten trades geeft de app een oordeel.
+- **Zelf oefenen:** een tweede nepgeld-rekening waarop je zelf koopt en verkoopt.
+- **Uitzetten:** de melding bovenaan verdwijnt als je zelf kiest voor echt geld. Aan de app verandert dan verder niets:
+  ze plaatst nooit orders.
+
+Instellingen: `config/scoring.yaml` → `paper`.
+
+## Verlieslimiet
+
+Onder **Mijn crypto → Echte posities** stel je een maximaal verlies per **week** en per **maand** in, in euro of procent.
+Verlies = (waarde aan het begin van de periode + aankopen) − (waarde nu + verkopen).
+
+- Is de grens bereikt, dan krijg je een rustige melding, verschijnt er een balk bovenaan en toont de app **geen
+  koopsignalen** tot de volgende maandag of de eerste van de maand (KOPEN OVERWEGEN staat er als WACHTEN, zonder
+  instapzone). Bewaking, stop-loss-meldingen en verkoopsignalen werken gewoon door.
+- Het model, het track record, de leer-job en het nepgeld-portfolio blijven met de echte signalen rekenen.
+- Een pauze blijft staan tot het einde van de periode, ook als je de grens daarna verhoogt. Was een transactie verkeerd
+  ingevoerd, verwijder die dan: klopt de pauze niet meer, dan vervalt ze.
+- Voer je veel trades kort na elkaar in (standaard 4 binnen een uur), dan zegt de app dat ook (`config/scoring.yaml` → `limits`).
+- Munten zonder actuele koers tellen niet mee en worden genoemd. De beginwaarde wordt met de laatste wisselkoers omgerekend.
+
+## Op je telefoon: installeren, pushmeldingen, offline
+
+Hiervoor moet de app via **https** bereikbaar zijn (Caddy regelt dat).
+
+- **Installeren:** Android (Chrome): menu → *App installeren*. iPhone (Safari): deelknop → *Zet op beginscherm*.
+- **Pushmeldingen:** **Systeem → Pushmeldingen → Aanzetten op dit toestel**, en daarna eventueel een testbericht. Je krijgt
+  dezelfde meldingen als via Telegram, ernaast of in plaats daarvan. Op een iPhone werkt dit alleen in de geïnstalleerde app.
+  Uitloggen verwijdert het abonnement van dat toestel.
+- **Sleutels:** de app maakt zelf VAPID-sleutels aan in `data/vapid.json` (of zet `VAPID_PUBLIC_KEY` en
+  `VAPID_PRIVATE_KEY` in `.env`). Ze zitten niet in de database-back-ups: raak je ze kwijt, of zet je een back-up terug,
+  zet de meldingen dan opnieuw aan op je toestellen.
+- **Offline:** zonder verbinding toont het Dashboard de laatst geladen gegevens, met datum en tijd. De andere pagina's
+  hebben een verbinding nodig. Uitloggen wist die bewaarde gegevens.
+
 ## Meldingen via Telegram en bewaking
 
 De app kan je een Telegram-bericht sturen bij: een **nieuw sterk signaal** (KOPEN OVERWEGEN dat het vorige keer niet was),
@@ -433,7 +477,8 @@ Instellen (optioneel, gratis):
 3. Zet in `.env`: `TELEGRAM_BOT_TOKEN=…` en `TELEGRAM_CHAT_ID=…`, en herstart (`docker compose up -d`).
 4. Open **Systeem → Meldingen** en klik "Stuur een testbericht".
 
-Zonder Telegram werkt alles gewoon; meldingen staan dan alleen op de Systeem-pagina (status "niet verstuurd").
+Zonder Telegram werkt alles gewoon; meldingen gaan dan als pushmelding naar je toestellen (zie hierboven) of staan alleen op de
+Systeem-pagina (status "niet verstuurd").
 
 **Hartslag-bewaking** (elke minuut, zie Systeem → Bewaking, met 🟢/🟠/🔴):
 
@@ -542,7 +587,9 @@ src/
   auth/                           wachtwoorden, sessies, CSRF, rate limiting, tweestapsverificatie (totp.js, twoFactor.js)
   core/                           Nova (orchestrator), agent-contract/-loader, AI-wachtrij, planner
   agents/                         plug-in agents (+ _template.js)
-  notify/                         Telegram (telegram.js), dedup (notifier.js), signaal- en dagmeldingen (alerts.js)
+  notify/                         Telegram, Web Push (push.js, webpush.js), dedup (notifier.js), signaal- en dagmeldingen (alerts.js)
+  paper/                          nepgeld-modus
+  guard/                          verlieslimiet (limits.js) en de gepauzeerde weergave van signalen
   accuracy/, backtest/            uitkomsten meten, trefkans vs. toeval, backtest-engine
   scoring/                        signaal-engine (engine.js), niveaus (tradeLevels.js), basisscore (aggregate.js)
   portfolio/                      Mijn crypto: posities (ledger.js), bewaking (status.js), keuzes, chatherkenning, dienst

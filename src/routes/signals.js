@@ -13,14 +13,19 @@ export function createSignalsRouter({ signalsRepo, reportsRepo, reporter, config
     const runId = signalsRepo.latestRunId();
     if (runId == null) return res.json({ runId: null, signals: [], overview: null, coinReports: {}, reporter: reporter.status() });
     const reports = reportsRepo.forRun(runId);
+    const signals = signalsRepo.forRun(runId);
+    // Tijdens een verlieslimiet-pauze noemt het rapport geen kansen.
+    const paused = signals.find((s) => s.paused);
+    const calm = (r) => r && paused ? { ...r, text: { ...r.text, samenvatting: paused.why[0], kansen: 'Tijdens de pauze toon ik geen kansen.' } } : r;
+    const hidden = new Set(signals.filter((s) => s.paused).map((s) => s.coin));
     const overview = reports.find((r) => r.coin === null) ?? null;
     res.json({
       runId,
-      signals: signalsRepo.forRun(runId).map(withLevel),
-      overview,
+      signals: signals.map(withLevel),
+      overview: calm(overview),
       // Is het rapport van deze ronde nog niet klaar, dan tonen we het vorige overzicht (gemarkeerd).
-      previousOverview: overview ? null : reportsRepo.latestOverview(),
-      coinReports: Object.fromEntries(reports.filter((r) => r.coin).map((r) => [r.coin, r])),
+      previousOverview: overview ? null : calm(reportsRepo.latestOverview()),
+      coinReports: Object.fromEntries(reports.filter((r) => r.coin && !hidden.has(r.coin)).map((r) => [r.coin, r])),
       reporter: reporter.status(),
       thresholds: config.scoring.thresholds,
     });
@@ -32,7 +37,7 @@ export function createSignalsRouter({ signalsRepo, reportsRepo, reporter, config
     if (!COIN_RE.test(coin)) return res.status(400).json({ error: 'Ongeldige munt.' });
     const history = signalsRepo.history(coin, 30).map(withLevel);
     if (!history.length) return res.status(404).json({ error: 'Nog geen signaal voor deze munt.' });
-    const report = reportsRepo.forRun(history[0].runId).find((r) => r.coin === coin) ?? null;
+    const report = history[0].paused ? null : (reportsRepo.forRun(history[0].runId).find((r) => r.coin === coin) ?? null);
     res.json({
       signal: history[0],
       report,

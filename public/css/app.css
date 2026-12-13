@@ -296,3 +296,8 @@ select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .secret { display: inline-block; margin-top: 6px; font-size: 1rem; letter-spacing: 0.05em; overflow-wrap: anywhere; user-select: all; }
 .steps { padding-left: 18px; display: grid; gap: 8px; line-height: 1.5; }
 .card h3 { font-size: 1rem; margin: 16px 0 6px; }
+
+/* ── Fase 14: nepgeld, verlieslimiet, offline ── */
+.guard { margin: 0 0 14px; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(91, 192, 240, 0.4); background: rgba(91, 192, 240, 0.08); font-size: 0.85rem; text-align: center; }
+.guard a { text-decoration: underline; }
+.guard.pause { border-color: rgba(245, 165, 36, 0.5); background: rgba(245, 165, 36, 0.1); }

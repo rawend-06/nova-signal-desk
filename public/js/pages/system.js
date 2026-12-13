@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Backups } from '../components/backups.js';
 import { SecurityCard } from '../components/security.js';
+import { PushCard } from '../components/push.js';
 import { api, html, fmtAgo, fmtBytes, fmtDateTime, fmtDuration } from '../lib.js';
 
 const dot = (tone) => html`<span class=${`dot dot-${tone}`} aria-hidden="true"></span>`;
@@ -10,8 +11,8 @@ const LEVEL = {
   bad: ['🔴', 'probleem'],
 };
 const Level = ({ level }) => html`<span title=${LEVEL[level][1]} aria-label=${LEVEL[level][1]} role="img">${LEVEL[level][0]}</span>`;
-const KIND = { signal: 'Nieuw signaal', pump_dump: 'Pump & dump', daily: 'Dagelijkse samenvatting', monitor: 'Bewaking', backup: 'Back-up', test: 'Test' };
-const SENT = { sent: 'verstuurd', failed: 'mislukt', skipped: 'niet verstuurd (Telegram niet ingesteld)' };
+const KIND = { signal: 'Nieuw signaal', position_status: 'Jouw positie', position_stop: 'Stop-loss', position_target: 'Doelprijs', loss_limit: 'Verlieslimiet', learning: 'Geleerd', pump_dump: 'Pump & dump', daily: 'Dagelijkse samenvatting', monitor: 'Bewaking', backup: 'Back-up', test: 'Test' };
+const SENT = { sent: 'verstuurd', failed: 'mislukt', skipped: 'niet verstuurd (geen Telegram of pushtoestel)' };
 
 /** Meldingen via Telegram: status, testknop en wat er recent verstuurd is. */
 function Notifications() {
@@ -37,7 +38,7 @@ function Notifications() {
   };
   if (!data) return html`<section class="card"><h2>Meldingen</h2><p class="muted">Laden…</p></section>`;
   return html`<section class="card">
-    <h2>Meldingen (Telegram)</h2>
+    <h2>Meldingen en Telegram</h2>
     <p class="small">
       ${data.telegram.configured
         ? html`${dot('good')} Telegram staat aan. Je krijgt een bericht bij een nieuw sterk signaal, een pump & dump-waarschuwing, een probleem met de app en elke ochtend om 08:00 een samenvatting.`
@@ -179,6 +180,7 @@ export function SystemPage() {
     <${SecurityCard} />
     <${Backups} />
 
+    <${PushCard} />
     <${Notifications} />
   `;
 }

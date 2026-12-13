@@ -3,9 +3,9 @@
 > Lees dit bestand eerst bij elke nieuwe sessie. Volledige opdracht: `NOVA_PROMPT_NIEUW.md`.
 
 ## Status
-- **Fase 0 t/m 10 en fase B (back-ups) zijn klaar**, plus de hartslag-bewaking uit fase 14 (punt 3) (2026-11-30). De sectie "Beveiliging" is afgewerkt (2026-11-30); de twee open punten (back-up zonder herbevestiging, onversleutelde 2FA-sleutel) zijn gedicht (2026-12-13). Volgende: fase 11 (wacht op go). Committen pas als de gebruiker het zegt.
+- **Fase 0 t/m 10 en fase B (back-ups) zijn klaar**, en **fase 14** (nepgeld-modus, verlieslimiet, PWA + Web Push, 2026-12-13; hartslag-bewaking 2026-11-30). De sectie "Beveiliging" is afgewerkt (2026-11-30); de twee open punten (back-up zonder herbevestiging, onversleutelde 2FA-sleutel) zijn gedicht (2026-12-13). Volgende: fase 11 (wacht op go). Committen pas als de gebruiker het zegt.
 - **Deploy (2026-11-30):** de app is van de server gehaald en komt er pas weer op als alles klaar is. Controles op de server (Docker, Litestream, Ollama, Telegram) wachten dus tot dan; bij die nieuwe installatie de README volgen (incl. rechten op de snapshotmap).
-- Tests: `npm test` → 301/301 groen (o.a. beveiliging/2FA, Mijn crypto, Waarom-uitleg, zelflerend systeem, back-ups, retentie, herstel, Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`, uitkomsten, trefkans vs. toeval, checker, backtest, overzicht, muntdetail + grafiekdata, agent-paneel, chat, Telegram, meldingen, bewaking).
+- Tests: `npm test` → 315/315 groen (nepgeld, verlieslimiet, push, o.a. beveiliging/2FA, Mijn crypto, Waarom-uitleg, zelflerend systeem, back-ups, retentie, herstel, Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`, uitkomsten, trefkans vs. toeval, checker, backtest, overzicht, muntdetail + grafiekdata, agent-paneel, chat, Telegram, meldingen, bewaking).
 
 ## Afgerond
 - [x] Voorstel structuur, database-schema en faseplan (akkoord gekregen).
@@ -129,8 +129,16 @@
   - Echt getest tegen de publieke API's (alle 7 aanroepen OK). HYPE heeft wél een Binance-paar (`HYPEUSDT`, aangepast in `coins.yaml`); FARTCOIN en SPX staan niet op Binance-spot → CoinGecko-fallback
   - Fallback-candles (zonder volume, ±48 1h / ±180 4h / ±30 1d) zijn te weinig voor EMA200 en deels voor Trendline (min. 60): die munten krijgen dan een waarschuwing of geen technische score
 
+- [x] **Fase 14 — Nepgeld-modus, verlieslimiet, PWA** (2026-12-13; punt 3 was al klaar)
+  - Migratie `012_protection.sql` (`paper_accounts`, `paper_trades`, `paper_equity`, `loss_pauses`, `push_subscriptions`)
+  - **Nepgeld** (`paper/service.js`, `scoring.yaml` → `paper`): rekening `auto` volgt de signalen (taak `nepgeld.volgen` 4/19/34/49 en na elke ronde), rekening `oefen` voor eigen nep-trades; fee + slippage, naast BTC kopen en houden; standaardmodus `nepgeld` met balk bovenaan; oordeel pas na 90 dagen en 20 afgesloten trades
+  - **Verlieslimiet** (`guard/limits.js`, `guard/shownSignals.js`): per week/maand in € of %; vastgezette pauze tot de volgende periode; UI, chat en meldingen tonen KOPEN OVERWEGEN als WACHTEN, terwijl opslag, track record, leren en nepgeld de echte signalen houden; waarschuwing bij 4 trades binnen 60 min
+  - **PWA**: PNG-iconen (192/512/maskable/apple-touch/badge), service worker herschreven (cache `nova-shell-v10`), Web Push zelf geschreven zonder dependency (`notify/webpush.js`, RFC 8291/8292, getest tegen het RFC-voorbeeld), alleen bekende pushdiensten, sleutels uit `.env` of `data/vapid.json`; offline toont het Dashboard de laatst geladen gegevens met tijdstip
+  - API `/api/paper`, `/api/limits`, `/api/guard`, `/api/push` (met CSRF en validatie)
+  - In de browser getest met wegwerpdata: nepgeld kopen, limiet instellen en bereiken, pauzebalk op Dashboard en muntpagina, pushkaart, offline herladen, 375 px zonder horizontaal scrollen; service worker registreert en activeert
+
 ## Nog te doen
-- [ ] Fase 11 t/m 13, fase 14 zonder punt 3 (paper trading, verlieslimiet, PWA + Web Push + offline)
+- [ ] Fase 11 t/m 13
 
 ## Openstaand / niet geverifieerd
 - **Fase B — niet geverifieerd of beperkingen:**
@@ -148,8 +156,6 @@
 - Mention-spikes en pump & dump hebben ≥3 dagen geschiedenis nodig; tot dan staat er "te weinig geschiedenis". Volume-controle voor pump & dump werkt niet voor munten met CoinGecko-fallback-candles (geen volume) → dan staat er expliciet "volume kon niet gecontroleerd worden".
 - Lexicon-sentiment ziet geen sarcasme of context (bv. een kop met zowel "slumps" als "surge"); daarom bescheiden gewicht en lage betrouwbaarheid. Fase 5/8 meten en stellen dat bij.
 - **Docker-image nog niet gebouwd**: Docker Desktop draaide niet op de dev-pc. `docker compose config` is wel geldig. Eerste build op de server controleren.
-- Service worker registreerde niet in de ingebouwde browser van de dev-omgeving ("unknown error when fetching the script", terwijl `/sw.js` 200 geeft) — waarschijnlijk een beperking van die browser; controleren op gsm (fase 14).
-- PWA-icoon is enkel SVG; PNG 192/512 toevoegen in fase 14 (sommige Android-versies vereisen PNG).
 - Binance-paren worden nu bij elke Radar-run gecontroleerd (`meta.badBinancePairs`); een ongeldig paar valt terug op CoinGecko.
 - Radar draait elke 15 min als aparte ronde en deelt de globale Nova-lock. Geschatte duur eerste run: ±30 s (±75 Binance-calls met 4 tegelijk + ±6 CoinGecko-calls met 2,1 s tussenpoos); op de server controleren dat dit onder de agent-timeout (110 s) blijft.
 - Nova-ronde gebruikt één globale lock: een snelle radar-run wordt overgeslagen als de volledige ronde loopt. Rapporten lopen sinds fase 4 wél buiten de lock.
@@ -184,8 +190,17 @@
   - **De bewaking kan zichzelf niet controleren.** Ligt de hele app plat, dan komt er geen Telegram-bericht: laat een externe ping (bv. UptimeRobot) `/health` bewaken (staat in de README)
   - Een taak die door de ronde-lock wordt overgeslagen schrijft geen hartslag; pas na 2× het interval + 10 min wordt dat een probleem (Radar elke 15 min: na 40 min)
   - Bronnen verschijnen pas in de bewaking nadat ze één keer zijn aangeroepen (bv. Reddit zonder sleutels staat er dus niet in). Een bron die lang niet meer wordt aangeroepen blijft "groen" met "laatst gelukt: x geleden"
-  - Meldingen alleen bij jou (één chat-id), geen meldingsvoorkeuren per soort in de UI (alleen via `.env`/code); Web Push komt in fase 14
+  - Meldingen alleen bij jou (één chat-id), geen meldingsvoorkeuren per soort in de UI (alleen via `.env`/code); Web Push staat sinds fase 14
   - Systeem-pagina bekeken in de browser met nepdata (🟠 voor bron en Ollama, meldingenlijst, testknop uitgeschakeld zonder Telegram); 🔴-weergave alleen via tests
+
+- **Fase 14 — wat niet geverifieerd is en beperkingen:**
+  - **Pushmeldingen en installeren niet op een echte telefoon getest** (vraagt https op de server). Versleuteling en verzending zijn getest met het RFC-voorbeeld en een nep-pushdienst
+  - Verlieslimiet: de beginwaarde van een periode wordt met de **laatste** EUR/USD-koers omgerekend, niet die van toen; munten zonder actuele koers tellen niet mee (worden genoemd)
+  - Een pauze blijft tot het einde van de periode, ook na het verhogen van de grens (enkel een verwijderde, verkeerde transactie kan ze opheffen)
+  - Nepgeld-rekening `auto` blijft ook tijdens een pauze de echte signalen volgen
+  - `data/vapid.json` zit niet in de back-ups; na een herstel van de database moet elk toestel push opnieuw aanzetten
+  - Offline werkt alleen het Dashboard met bewaarde gegevens
+  - De automatische nepgeld-rekening is alleen met nepdata bekeken; pas na weken live draaien zegt ze iets
 
 - **Fase 8 — wat niet gedaan is, afwijkingen en beperkingen:**
   - **Niet met echte data getest**: er zijn nog geen live signalen met kenmerken. Pas na ±1–3 weken live draaien (72 u-uitkomsten, 30 per segment na uitdunnen, plus een toetsset) kan de leer-job iets doen; tot dan "te weinig data" (bedoeld). Het gedrag op echte, ruisige cryptodata (hoe vaak overgenomen/afgewezen, hoeveel aanpassingen) is onbekend

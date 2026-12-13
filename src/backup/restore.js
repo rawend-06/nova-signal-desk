@@ -75,7 +75,7 @@ function prepareCopy(backupFile, dbFile) {
   const db = openDatabase(tmp);
   try {
     // Oude sessies (en oude bewakingstoestand) mogen niet terug tot leven komen: opnieuw inloggen.
-    for (const table of ['sessions', 'monitor_state']) {
+    for (const table of ['sessions', 'monitor_state', 'push_subscriptions']) {
       if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)) db.exec(`DELETE FROM ${table}`);
     }
     db.pragma('wal_checkpoint(TRUNCATE)');

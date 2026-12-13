@@ -1,4 +1,5 @@
-import { html } from '../lib.js';
+import { useEffect, useState } from 'preact/hooks';
+import { api, html } from '../lib.js';
 
 const ICONS = { dashboard: '📊', portfolio: '💼', chat: '💬', agents: '🤖', trackrecord: '🎯', geleerd: '🧠', systeem: '⚙️' };
 
@@ -6,7 +7,24 @@ export function Disclaimer() {
   return html`<p class="disclaimer">⚠️ Geen financieel advies. Jij beslist.</p>`;
 }
 
-export function Layout({ route, routes, user, onLogout, children }) {
+/** Balk voor de nepgeld-modus en de verlieslimiet-pauze (fase 14). */
+function Guard({ route }) {
+  const [state, setState] = useState(null);
+  useEffect(() => {
+    const load = () => api('/guard').then(setState).catch(() => {});
+    load();
+    window.addEventListener('nova:guard', load);
+    return () => window.removeEventListener('nova:guard', load);
+  }, [route]);
+  if (!state) return null;
+  return html`
+    ${state.pause && html`<p class="guard pause" role="status">⏸️ ${state.pause.text}</p>`}
+    ${state.mode === 'nepgeld' &&
+    html`<p class="guard">🧪 Nepgeld-modus: begin pas met echt geld als <a href="#/portfolio/nepgeld">het nepgeld-portfolio</a> over een langere periode goed scoort.</p>`}
+  `;
+}
+
+export function Layout({ route, routes, user, onLogout, offline = false, children }) {
   // Pagina's zonder eigen tab (bv. een muntdetail) horen bij een tab: die lichten we op.
   const activeKey = routes[route]?.tab ?? route;
   const tabs = Object.entries(routes).filter(([, r]) => !r.tab);
@@ -17,10 +35,11 @@ export function Layout({ route, routes, user, onLogout, children }) {
         <nav class="nav-top">
           ${tabs.map(([key, r]) => html`<a href=${`#/${key}`} class=${key === activeKey ? 'active' : ''}>${r.title}</a>`)}
         </nav>
-        <button class="btn btn-ghost btn-sm" onClick=${onLogout} title=${`Uitloggen (${user.username})`}>Uitloggen</button>
+        ${user && html`<button class="btn btn-ghost btn-sm" onClick=${onLogout} title=${`Uitloggen (${user.username})`}>Uitloggen</button>`}
       </header>
       <main class="content">
         <${Disclaimer} />
+        ${!offline && html`<${Guard} route=${route} />`}
         ${children}
       </main>
       <nav class="nav-bottom">

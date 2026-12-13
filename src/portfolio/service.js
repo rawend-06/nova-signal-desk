@@ -3,6 +3,7 @@
 import { buildPositions } from './ledger.js';
 import { assessPosition, STATUS } from './status.js';
 import { positionOptions } from './options.js';
+import { currentPrice } from './price.js';
 import { createTickerMatcher } from '../sentiment/tickers.js';
 import { confidenceLevel } from '../scoring/engine.js';
 import { money } from '../explain/why.js';
@@ -25,7 +26,7 @@ const signedEur = (v) => (v == null ? '€ —' : `${v > 0 ? '+' : v < 0 ? '−'
 const signedPct = (v) => (v == null ? '—' : `${v > 0 ? '+' : ''}${nlNum(v, 1)}%`);
 export const qty = (v) => Number(v).toLocaleString('nl-BE', { maximumFractionDigits: 8 });
 
-export function createPortfolio({ repo, candlesRepo, marketRepo, signalsRepo, runsRepo, pulseRepo, sources, config, notifier, log, timezone = 'Europe/Brussels' }) {
+export function createPortfolio({ repo, limits = null, shown = null, candlesRepo, marketRepo, signalsRepo, runsRepo, pulseRepo, sources, config, notifier, log, timezone = 'Europe/Brussels' }) {
   const cfg = config.scoring.portfolio;
   const coins = config.coins.coins;
   const bySymbol = new Map(coins.map((c) => [c.symbol, c]));
@@ -34,15 +35,7 @@ export function createPortfolio({ repo, candlesRepo, marketRepo, signalsRepo, ru
   const today = (now = Date.now()) => dayFmt.format(now);
 
   // ── Koersen ──
-  function priceOf(coin, snapshots, now) {
-    const maxAge = cfg.priceMaxAgeHours * HOUR;
-    const snap = snapshots.find((s) => s.coin === coin);
-    if (snap?.price > 0 && now - snap.ts <= maxAge) return { usd: snap.price, ts: snap.ts, stale: false };
-    const candle = candlesRepo.get(coin, '1h', 1)[0];
-    if (candle && now - candle.time <= maxAge) return { usd: candle.close, ts: candle.time, stale: false };
-    // Oude koers wel tonen (met waarschuwing), maar niet gebruiken om te bewaken.
-    return snap?.price > 0 ? { usd: snap.price, ts: snap.ts, stale: true } : { usd: null, ts: null, stale: true };
-  }
+  const priceOf = (coin, snapshots, now) => currentPrice({ coin, snapshots, candlesRepo, maxAgeHours: cfg.priceMaxAgeHours, now });
 
   /** Stop en doel van de gebruiker, omgerekend naar USD (de koersen zijn in USD). */
   function limitsUsd(settings, rate) {
@@ -219,6 +212,8 @@ export function createPortfolio({ repo, candlesRepo, marketRepo, signalsRepo, ru
           log?.error('Bewaking van een positie mislukt', { coin: position.coin, err });
         }
       }
+      // Na de posities: is je verlieslimiet bereikt?
+      await limits?.evaluate({ now }).catch((err) => log?.error('Controle van de verlieslimiet mislukt', { err }));
       if (out.failed && !out.checked) throw new Error('Geen enkele positie kon gecontroleerd worden.');
       return out;
     };
@@ -272,6 +267,7 @@ export function createPortfolio({ repo, candlesRepo, marketRepo, signalsRepo, ru
     const error = ledgerError(repo.transactions().filter((t) => t.id !== id), tx.coin);
     if (error) throw new PortfolioError(`Verwijderen kan niet: daarna klopt een verkoop niet meer. ${error}`, 409);
     repo.deleteTransaction(id);
+    limits?.correct();
     await recheck(tx.coin);
     return tx;
   }
@@ -312,7 +308,7 @@ export function createPortfolio({ repo, candlesRepo, marketRepo, signalsRepo, ru
     const coin = position.coin;
     const meta = bySymbol.get(coin);
     const p = valued(position, priceOf(coin, snapshots, now), rate);
-    const s = signalsRepo.history(coin, 1)[0] ?? null;
+    const s = (shown ?? signalsRepo).history(coin, 1)[0] ?? null;
     const status = repo.status(coin);
     const settings = repo.settings(coin);
     let suggestedStop = null;

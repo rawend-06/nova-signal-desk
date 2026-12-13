@@ -40,7 +40,7 @@ export function createCoinsRouter({ config, signalsRepo, reportsRepo, marketRepo
     // Jouw duim omhoog/omlaag per signaal (fase 8).
     const feedback = learningRepo ? learningRepo.feedbackMap(history.map((s) => s.id)) : {};
     const signal = latest && { ...latest, confidenceLevel: confidenceLevel(latest.confidence, config.scoring.confidenceLevels), feedback: feedback[latest.id] ?? null };
-    const report = latest ? (reportsRepo.forRun(latest.runId).find((r) => r.coin === symbol) ?? null) : null;
+    const report = latest && !latest.paused ? (reportsRepo.forRun(latest.runId).find((r) => r.coin === symbol) ?? null) : null;
     const market = marketRepo.latestSnapshots().find((m) => m.coin === symbol) ?? null;
 
     const a1d = technical(symbol, '1d');

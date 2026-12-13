@@ -51,6 +51,8 @@ async function main() {
   scheduler.add('accuracy.uitkomsten', '*/30 * * * *', () => ctx.outcomeChecker.check());
   // Net na Radar (elk kwartier): eigen posities, stop-loss en doelprijzen controleren.
   scheduler.add('portfolio.bewaking', '3,18,33,48 * * * *', () => ctx.portfolio.check());
+  // Nepgeld-portfolio: stops en signalen volgen.
+  scheduler.add('nepgeld.volgen', '4,19,34,49 * * * *', () => ctx.paper.run());
   scheduler.add('leren.nachtelijk', env.LEARNING_CRON, () => ctx.learning.run({ trigger: 'planning' }));
   scheduler.add('onderhoud.opschonen', '17 * * * *', () => {
     const sessions = ctx.sessionsRepo.purgeExpired();
@@ -70,7 +72,7 @@ async function main() {
   const app = createApp(ctx);
   const server = app.listen(env.PORT, env.HOST, () => {
     log.info('Nova Signal Desk draait', { port: env.PORT, env: env.NODE_ENV, agents: agents.length });
-    log.info(ctx.telegram.configured ? 'Telegram-meldingen staan aan' : 'Telegram niet ingesteld: meldingen worden alleen in de app bewaard');
+    log.info(ctx.telegram.configured ? 'Telegram-meldingen staan aan' : 'Telegram niet ingesteld (pushmeldingen zet je per toestel aan op de Systeem-pagina)');
     if (ctx.usersRepo.count() === 0)
       log.warn('Nog geen gebruiker. Maak er een aan met: npm run user:create -- <gebruikersnaam>');
   });

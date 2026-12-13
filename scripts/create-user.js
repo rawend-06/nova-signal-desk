@@ -49,6 +49,7 @@ async function main() {
     }
     users.disableTotp(user.id);
     createSessionsRepo(db).deleteForUser(user.id);
+    db.prepare('DELETE FROM push_subscriptions').run();
     console.log(`Tweestapsverificatie van "${user.username}" uitgeschakeld en alle sessies uitgelogd. Het wachtwoord is niet gewijzigd.`);
     db.close();
     return;
@@ -78,6 +79,7 @@ async function main() {
   if (existing) {
     users.setPassword(existing.id, hash);
     createSessionsRepo(db).deleteForUser(existing.id); // overal uitloggen
+    db.prepare('DELETE FROM push_subscriptions').run(); // en nergens meer meldingen
     console.log(`Wachtwoord van "${existing.username}" gewijzigd. Alle sessies zijn uitgelogd.`);
   } else {
     if (users.count() > 0) console.warn('Let op: er bestaat al een andere gebruiker. Er wordt een extra gebruiker aangemaakt.');

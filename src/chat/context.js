@@ -44,7 +44,7 @@ const riskWord = (r) => (r == null ? 'onbekend' : r >= 0.7 ? 'hoog' : r >= 0.4 ?
 const ageMin = (ts) => (ts ? Math.max(0, Math.round((Date.now() - ts) / 60_000)) : null);
 
 export function createChatContext(ctx) {
-  const { config, signalsRepo, reportsRepo, marketRepo, runsRepo, candlesRepo, outcomesRepo, learningRepo, explainer, portfolio } = ctx;
+  const { config, signalsRepo, reportsRepo, marketRepo, runsRepo, candlesRepo, outcomesRepo, learningRepo, explainer, portfolio, limits } = ctx;
   const coins = config.coins.coins;
   const matcher = createTickerMatcher(coins);
   const lowerSymbols = new Map(coins.map((c) => [c.symbol.toLowerCase(), c.symbol]));
@@ -89,7 +89,7 @@ export function createChatContext(ctx) {
     const s = signalsRepo.history(symbol, 1)[0] ?? null;
     const m = marketRepo.latestSnapshots().find((x) => x.coin === symbol) ?? null;
     const p = runsRepo.latestCoinResults('pulse').find((x) => x.coin === symbol) ?? null;
-    const report = s ? reportsRepo.forRun(s.runId).find((r) => r.coin === symbol) : null;
+    const report = s && !s.paused ? reportsRepo.forRun(s.runId).find((r) => r.coin === symbol) : null;
     let tech = null;
     try {
       const a = analyzeTimeframe(candlesRepo.get(symbol, '1d', 300), '1d');
@@ -180,6 +180,9 @@ export function createChatContext(ctx) {
       used.push('woordenlijst');
     }
 
+    const pause = limits?.active();
+    if (pause) data.pauze = pause.text;
+
     const g = marketRepo.latestGlobal();
     if (g) {
       data.markt = { fearGreed: g.fearGreed, fearGreedLabel: g.fearGreedLabel, btcDominantiePct: g.btcDominance, leeftijdMinuten: ageMin(g.ts) };
@@ -269,6 +272,7 @@ export function dataAnswer({ data, focus = [], terms = [] }) {
       if (s.redenenTegen.length) lines.push(`  Tegen: ${s.redenenTegen.join('; ')}`);
     }
   }
+  if (data.pauze) lines.push(data.pauze);
   const o = data.overzicht;
   if (o && !o.opmerking) {
     const c = o.aantalPerAdvies;

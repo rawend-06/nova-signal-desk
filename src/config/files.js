@@ -134,6 +134,25 @@ const scoringFileSchema = z
         improveAfterHours: z.number().min(0).max(72).default(2),
       })
       .prefault({}),
+    paper: z
+      .object({
+        // Nepgeld-modus (fase 14).
+        startEur: pos(1000),
+        feePct: z.number().min(0).max(5).default(0.1),
+        slippagePct: z.number().min(0).max(5).default(0.2),
+        positionPct: z.number().min(1).max(100).default(15),
+        maxPositions: z.number().int().min(1).max(30).default(6),
+        minTradeEur: pos(10),
+        goodAfterDays: z.number().int().min(1).default(90),
+        minTrades: z.number().int().min(1).default(20),
+      })
+      .prefault({}),
+    limits: z
+      .object({
+        rapidTrades: z.number().int().min(2).default(4),
+        rapidMinutes: z.number().int().min(1).default(60),
+      })
+      .prefault({}),
     report: z
       .object({
         temperature: z.number().min(0).max(2).default(0.2),

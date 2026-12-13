@@ -8,7 +8,7 @@ const LoginSchema = z.object({
   code: z.string().trim().max(32).optional(), // tweede stap: code uit de app of een herstelcode
 });
 
-export function createAuthRouter({ usersRepo, sessions, loginLimiter, twoFactor, log }) {
+export function createAuthRouter({ usersRepo, sessions, loginLimiter, twoFactor, push, log }) {
   const router = Router();
 
   router.post('/login', async (req, res) => {
@@ -57,6 +57,8 @@ export function createAuthRouter({ usersRepo, sessions, loginLimiter, twoFactor,
   });
 
   router.post('/logout', (req, res) => {
+    // Een uitgelogd toestel krijgt ook geen meldingen meer.
+    if (req.sessionIdHash) push.removeSession(req.sessionIdHash);
     sessions.destroy(req, res);
     res.json({ ok: true });
   });

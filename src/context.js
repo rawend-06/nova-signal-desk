@@ -18,8 +18,16 @@ import { createLearning } from './learning/service.js';
 import { createExplainer } from './explain/service.js';
 import { createPortfolioRepo } from './db/repos/portfolio.js';
 import { createPortfolio } from './portfolio/service.js';
+import { createSettingsRepo } from './db/repos/settings.js';
+import { createPaperRepo } from './db/repos/paper.js';
+import { createLimitsRepo } from './db/repos/limits.js';
+import { createPaper } from './paper/service.js';
+import { createLossLimits } from './guard/limits.js';
+import { shownSignals } from './guard/shownSignals.js';
 import { createTelegram } from './notify/telegram.js';
 import { createNotifier } from './notify/notifier.js';
+import { createPush } from './notify/push.js';
+import { createPushRepo } from './db/repos/push.js';
 import { createAlerts } from './notify/alerts.js';
 import { createMonitor } from './core/monitor.js';
 import { createChatContext } from './chat/context.js';
@@ -36,7 +44,7 @@ import { createNova } from './core/nova.js';
 import { createScheduler } from './core/scheduler.js';
 import { createOllamaClient } from './llm/ollama.js';
 
-export function createContext({ env, config, db, agents, loadErrors = [], log, ollama, sources, telegramFetch, secretKey = null }) {
+export function createContext({ env, config, db, agents, loadErrors = [], log, ollama, sources, telegramFetch, pushFetch, secretKey = null }) {
   const usersRepo = createUsersRepo(db);
   const sessionsRepo = createSessionsRepo(db);
   const loginAttemptsRepo = createLoginAttemptsRepo(db);
@@ -82,7 +90,8 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
   });
   const notificationsRepo = createNotificationsRepo(db);
   const telegram = createTelegram({ token: env.TELEGRAM_BOT_TOKEN, chatId: env.TELEGRAM_CHAT_ID, ...(telegramFetch ? { fetchImpl: telegramFetch } : {}) });
-  const notifier = createNotifier({ telegram, repo: notificationsRepo, log: log.child('melding') });
+  const push = createPush({ repo: createPushRepo(db), env, log: log.child('push'), ...(pushFetch ? { fetchImpl: pushFetch } : {}) });
+  const notifier = createNotifier({ telegram, push, repo: notificationsRepo, log: log.child('melding') });
   const scheduler = createScheduler({ timezone: env.TZ, heartbeatsRepo, log: log.child('planner') });
   const backup = createBackupService({
     db,
@@ -109,8 +118,25 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
   const learningRepo = createLearningRepo(db);
   const learning = createLearning({ repo: learningRepo, config, log: log.child('leren'), notifier });
   const portfolioRepo = createPortfolioRepo(db);
+  const settingsRepo = createSettingsRepo(db);
+  const limits = createLossLimits({
+    repo: createLimitsRepo(db),
+    settings: settingsRepo,
+    portfolioRepo,
+    candlesRepo,
+    marketRepo,
+    config,
+    notifier,
+    log: log.child('limiet'),
+    timezone: env.TZ,
+  });
+  // Wat de gebruiker ziet (tijdens een verlieslimiet-pauze zonder koopsignalen).
+  const shown = shownSignals(signalsRepo, limits);
+  const paper = createPaper({ repo: createPaperRepo(db), settings: settingsRepo, candlesRepo, marketRepo, signalsRepo, config, log: log.child('nepgeld'), timezone: env.TZ });
   const portfolio = createPortfolio({
     repo: portfolioRepo,
+    limits,
+    shown,
     candlesRepo,
     marketRepo,
     signalsRepo,
@@ -122,10 +148,17 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     log: log.child('portfolio'),
     timezone: env.TZ,
   });
-  const alerts = createAlerts({ notifier, signalsRepo, runsRepo, config, monitor, timezone: env.TZ, learningRepo, portfolio });
+  const alerts = createAlerts({ notifier, signalsRepo: shown, runsRepo, config, monitor, timezone: env.TZ, learningRepo, portfolio, paper, limits });
   const nova = createNova({
     // Na een volledige ronde: eerst de signaalmeldingen, dan je eigen posities met de nieuwe signalen.
     onRound: async (res) => {
+      // Eerst de verlieslimiet (die bepaalt of er koopmeldingen mogen); daarna volgt het nepgeld de signalen.
+      await limits.evaluate().catch((err) => log.error('Controle van de verlieslimiet mislukt', { err }));
+      try {
+        paper.run();
+      } catch (err) {
+        log.error('Nepgeld bijwerken mislukt', { err });
+      }
       await alerts.announceRound(res.runId).catch((err) => log.error('Signaalmeldingen mislukt', { err }));
       await portfolio.check();
     },
@@ -147,17 +180,18 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     defaultTimeoutMs: env.AGENT_TIMEOUT_MS,
     maxWeight: config.scoring.maxAgentWeight,
   });
-  const explainer = createExplainer({ config, signalsRepo, marketRepo, pulseRepo, runsRepo, candlesRepo, outcomesRepo });
+  const explainer = createExplainer({ config, signalsRepo: shown, marketRepo, pulseRepo, runsRepo, candlesRepo, outcomesRepo });
   const chatRepo = createChatRepo(db);
   const chat = createChat({
     portfolio,
+    limits,
     coins: config.coins.coins,
     ollama,
     aiQueue,
     chatRepo,
     log: log.child('chat'),
     timeoutMs: env.AI_TASK_TIMEOUT_MS,
-    context: createChatContext({ config, signalsRepo, reportsRepo, marketRepo, runsRepo, candlesRepo, outcomesRepo, nova, reporter, learningRepo, explainer, portfolio }),
+    context: createChatContext({ config, signalsRepo: shown, limits, reportsRepo, marketRepo, runsRepo, candlesRepo, outcomesRepo, nova, reporter, learningRepo, explainer, portfolio }),
   });
 
   return {
@@ -202,5 +236,10 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     explainer,
     portfolioRepo,
     portfolio,
+    settingsRepo,
+    limits,
+    shownSignals: shown,
+    paper,
+    push,
   };
 }

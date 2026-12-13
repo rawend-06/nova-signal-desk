@@ -11,6 +11,7 @@ import { PortfolioPage } from './pages/portfolio.js';
 import { CoinPage } from './pages/coin.js';
 import { ChatPage } from './pages/chat.js';
 import { SystemPage } from './pages/system.js';
+import { clearSnapshot, isOffline, loadSnapshot } from './offline.js';
 
 const ROUTES = {
   dashboard: { title: 'Dashboard', component: DashboardPage },
@@ -34,18 +35,30 @@ function App() {
   const [route, setRoute] = useState(currentRoute());
 
   useEffect(() => {
-    api('/auth/me')
-      .then((d) => {
-        setCsrfToken(d.csrfToken);
-        setAuth({ state: 'in', user: d.user });
-      })
-      .catch((e) => setAuth({ state: 'out', setupRequired: !!e.body?.setupRequired, offline: e.status === 0 }));
+    const connect = () =>
+      api('/auth/me')
+        .then((d) => {
+          setCsrfToken(d.csrfToken);
+          setAuth({ state: 'in', user: d.user });
+        })
+        .catch((e) => {
+          if (e.status === 401) clearSnapshot();
+          // Zonder verbinding: het bewaarde dashboard tonen, als dat er is.
+          if (isOffline(e) && loadSnapshot()) return setAuth({ state: 'offline' });
+          return setAuth({ state: 'out', setupRequired: !!e.body?.setupRequired, offline: isOffline(e) });
+        });
+    connect();
+    window.addEventListener('online', connect);
 
     const onHash = () => setRoute(currentRoute());
-    const onUnauthorized = () => setAuth({ state: 'out' });
+    const onUnauthorized = () => {
+      clearSnapshot();
+      setAuth({ state: 'out' });
+    };
     window.addEventListener('hashchange', onHash);
     window.addEventListener('nova:unauthorized', onUnauthorized);
     return () => {
+      window.removeEventListener('online', connect);
       window.removeEventListener('hashchange', onHash);
       window.removeEventListener('nova:unauthorized', onUnauthorized);
     };
@@ -62,11 +75,19 @@ function App() {
       }}
     />`;
 
+  if (auth.state === 'offline')
+    return html`<${Layout} route=${route.name} routes=${ROUTES} user=${null} offline=${true}>
+      ${route.name === 'dashboard'
+        ? html`<${DashboardPage} />`
+        : html`<p class="notice warn">📴 Geen verbinding. Alleen het <a href="#/dashboard">Dashboard</a> is offline te bekijken.</p>`}
+    <//>`;
+
   const Page = ROUTES[route.name].component;
   const logout = async () => {
     try {
       await api('/auth/logout', { method: 'POST' });
     } finally {
+      clearSnapshot();
       setCsrfToken(null);
       setAuth({ state: 'out' });
     }

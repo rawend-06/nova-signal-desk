@@ -21,6 +21,8 @@ import { createBackupsRouter } from './routes/backups.js';
 import { createLearningRouter, createFeedbackRouter } from './routes/learning.js';
 import { createPortfolioRouter } from './routes/portfolio.js';
 import { createSecurityRouter } from './routes/security.js';
+import { createPaperRouter, createLimitsRouter, createGuardRouter } from './routes/protection.js';
+import { createPushRouter } from './routes/push.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -92,13 +94,15 @@ export function createApp(ctx) {
   api.use('/auth', createAuthRouter({ ...ctx, log: log.child('auth') }));
   api.use(requireAuth);
   api.use('/security', createSecurityRouter({ ...ctx, log: log.child('beveiliging') }));
-  api.use('/agents', createAgentsRouter(ctx));
+  api.use('/agents', createAgentsRouter({ ...ctx, signalsRepo: ctx.shownSignals }));
   api.use('/runs', createRunsRouter(ctx));
   api.use('/market', createMarketRouter(ctx));
   api.use('/pulse', createPulseRouter(ctx));
-  api.use('/signals', createSignalsRouter(ctx));
-  api.use('/overview', createOverviewRouter(ctx));
-  api.use('/coins', createCoinsRouter(ctx));
+  // Wat de gebruiker ziet: tijdens een verlieslimiet-pauze zonder koopsignalen.
+  const shown = { ...ctx, signalsRepo: ctx.shownSignals };
+  api.use('/signals', createSignalsRouter(shown));
+  api.use('/overview', createOverviewRouter(shown));
+  api.use('/coins', createCoinsRouter(shown));
   api.use('/chat', createChatRouter(ctx));
   api.use('/accuracy', createAccuracyRouter(ctx));
   api.use('/notifications', createNotificationsRouter(ctx));
@@ -107,6 +111,10 @@ export function createApp(ctx) {
   api.use('/learning', createLearningRouter(ctx));
   api.use('/portfolio', createPortfolioRouter(ctx));
   api.use('/feedback', createFeedbackRouter(ctx));
+  api.use('/paper', createPaperRouter(ctx));
+  api.use('/limits', createLimitsRouter(ctx));
+  api.use('/guard', createGuardRouter(ctx));
+  api.use('/push', createPushRouter({ ...ctx, log: log.child('push') }));
   api.use((req, res) => res.status(404).json({ error: 'Niet gevonden.' }));
   app.use('/api', api);
 

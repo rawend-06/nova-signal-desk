@@ -44,6 +44,10 @@ const schema = z.object({
   // Telegram-meldingen (optioneel): maak een bot met @BotFather en vraag je chat-id op.
   TELEGRAM_BOT_TOKEN: z.string().regex(/^(\d{5,}:[\w-]{20,})?$/, 'Ongeldig bot-token (verwacht 123456:ABC…)').default(''),
   TELEGRAM_CHAT_ID: z.string().regex(/^(-?\d{3,}|@\w{4,})?$/, 'Ongeldig chat-id (een getal, of @kanaalnaam)').default(''),
+  // Pushmeldingen (Web Push). Leeg = de app maakt zelf sleutels aan in DATA_DIR/vapid.json.
+  VAPID_PUBLIC_KEY: z.string().default(''),
+  VAPID_PRIVATE_KEY: z.string().default(''),
+  VAPID_SUBJECT: z.string().regex(/^((mailto:|https:\/\/)\S+)?$/, 'VAPID_SUBJECT: mailto:… of https://…').default(''),
   // Hartslag-bewaking
   MONITOR_SOURCE_FAIL_MINUTES: int(60, 5, 7 * 24 * 60),
   MONITOR_OLLAMA_MINUTES: int(5, 1, 24 * 60),

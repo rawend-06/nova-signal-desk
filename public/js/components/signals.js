@@ -17,6 +17,7 @@ export function AdviceBadge({ advice }) {
 
 function Levels({ s }) {
   const L = s.levels;
+  if (s.paused) return html`<p class="notice warn small">⏸️ Koopsignaal gepauzeerd door je verlieslimiet: geen instapzone of doelen.</p>`;
   if (!L) return html`<p class="muted small">Geen niveaus: er is geen technische analyse voor deze munt.</p>`;
   // Bij VERMIJDEN geen instap/stop/doelen tonen: dat zou als koopadvies gelezen kunnen worden.
   if (s.advice === 'VERMIJDEN')

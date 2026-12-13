@@ -130,3 +130,19 @@ portfolio:
   pumpDropPct: 15          # 🔴 als een pump & dump zoveel % onder de top van 3 dagen zakt
   unlockDays: 14           # 🟠 bij een token-unlock binnen zoveel dagen
   improveAfterHours: 2     # een betere status pas na 2 u bevestigen (een slechtere meteen)
+
+# Nepgeld-modus (fase 14). De automatische rekening volgt de signalen; alle bedragen zijn verzonnen geld.
+paper:
+  startEur: 1000       # startbedrag (ook in de app aan te passen)
+  feePct: 0.1          # kosten per order, in % van het bedrag
+  slippagePct: 0.2     # slechtere uitvoeringsprijs dan de koers, in %
+  positionPct: 15      # per koopsignaal maximaal 15 % van de rekening
+  maxPositions: 6      # niet meer dan 6 munten tegelijk
+  minTradeEur: 10      # kleinere orders worden niet uitgevoerd
+  goodAfterDays: 90    # pas na 90 dagen ...
+  minTrades: 20        # ... en 20 afgesloten trades zegt de app iets over echt geld
+
+# Verlieslimiet (fase 14): de bedragen stel je in de app in. Dit is de waarschuwing bij snel na elkaar traden.
+limits:
+  rapidTrades: 4       # zoveel ingevoerde trades ...
+  rapidMinutes: 60     # ... binnen zoveel minuten

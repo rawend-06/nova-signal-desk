@@ -43,7 +43,7 @@ export function proposalText({ tx, total }) {
   ].join('\n');
 }
 
-export function createChat({ ollama, aiQueue, chatRepo, context, log, portfolio = null, coins = [], historyLimit = 8, timeoutMs = 240_000 }) {
+export function createChat({ ollama, aiQueue, chatRepo, context, log, portfolio = null, limits = null, coins = [], historyLimit = 8, timeoutMs = 240_000 }) {
   const confirming = new Set();
   // Een herstart onderbreekt een lopend antwoord.
   const interrupted = chatRepo.failPending('Onderbroken door een herstart van de server.');
@@ -135,7 +135,8 @@ export function createChat({ ollama, aiQueue, chatRepo, context, log, portfolio 
         const tx = await portfolio.addTransaction({ ...msg.meta.proposal, source: 'chat' });
         const inEur = tx.currency === 'EUR' ? tx.price : tx.eurPerUsd ? tx.price * tx.eurPerUsd : null;
         const note = inEur != null && tx.currency !== 'EUR' ? ` (≈ ${eur(inEur)} per stuk${tx.fxEstimated ? ', geschatte wisselkoers' : ''})` : '';
-        chatRepo.finish(id, { content: `${msg.content}\n\n✅ Opgeslagen in Mijn crypto${note}.`, meta: { ...msg.meta, confirmed: true, transactionId: tx.id } });
+        const rapid = limits?.rapidTrading();
+        chatRepo.finish(id, { content: `${msg.content}\n\n✅ Opgeslagen in Mijn crypto${note}.${rapid ? `\n\n⚠️ ${rapid}` : ''}`, meta: { ...msg.meta, confirmed: true, transactionId: tx.id } });
         return tx;
       } finally {
         confirming.delete(id);
