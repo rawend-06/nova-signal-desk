@@ -62,6 +62,8 @@ export function createScamSources({ http, env }) {
           : `https://api.gopluslabs.io/api/v1/token_security/${id}?contract_addresses=${address}`;
       const data = await get(url, 'goplus', { minIntervalMs: 2100 });
       const result = data?.result ?? {};
+      // GoPlus meldt een snelheidslimiet of fout met HTTP 200 en een eigen code: dat is niet "onbekend token".
+      if (data?.code !== undefined && ![1, 2].includes(data.code) && !Object.keys(result).length) throw new Error(`GoPlus gaf code ${data.code}: ${data.message ?? 'onbekende fout'}`);
       return result[address] ?? result[address.toLowerCase()] ?? null;
     },
 

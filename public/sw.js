@@ -2,7 +2,7 @@
 // Strategie:
 //   - app-shell (HTML/CSS/JS/vendor/iconen): eerst netwerk, bij geen verbinding uit de cache
 //   - /api/*: nooit cachen (privédata). Het dashboard bewaart zelf de laatste gegevens (js/offline.js).
-const CACHE = 'nova-shell-v11';
+const CACHE = 'nova-shell-v12';
 // Alles wat nodig is om de app zonder verbinding te openen (een test bewaakt dat deze lijst volledig is).
 const SHELL = [
   '/',
@@ -43,6 +43,9 @@ const SHELL = [
   '/js/pages/journal.js',
   '/js/pages/calculator.js',
   '/js/pages/tax.js',
+  '/js/components/tokens.js',
+  '/js/pages/discovery.js',
+  '/js/pages/hype.js',
   '/js/pages/paper.js',
   '/js/pages/portfolio.js',
   '/js/pages/system.js',

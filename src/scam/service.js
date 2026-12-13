@@ -3,6 +3,21 @@ import { analyzeToken } from './analyze.js';
 import { CHAINS, EVM_ADDRESS, SOLANA_ADDRESS, isAddress } from '../sources/scam.js';
 
 const HOUR = 3_600_000;
+
+const pct = (v) => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v) * 100);
+
+/** Losse cijfers uit GoPlus (null = onbekend). */
+function factsOf(security) {
+  if (!security) return null;
+  const count = Number(security.holder_count);
+  const top = (security.holders ?? []).slice(0, 10).map((h) => pct(h.percent)).filter((v) => v != null);
+  return {
+    holderCount: Number.isFinite(count) && count > 0 ? count : null,
+    creatorPct: pct(security.creator_percent),
+    ownerPct: pct(security.owner_percent),
+    top10Pct: top.length ? top.reduce((a, b) => a + b, 0) : null,
+  };
+}
 const CACHE_MS = HOUR;
 const CHAT_CACHE_MS = 12 * HOUR;
 const ASKS_SCAM = /\b(scam\w*|oplicht\w*|honeypot|rug ?pull\w*|contract|veilig\w*|nep\w*|betrouwbaar)\b/i;
@@ -78,6 +93,7 @@ export function createScamCheck({ repo, sources, coins, log }) {
       address: key,
       symbol: token?.symbol ?? null,
       name: token?.name ?? null,
+      facts: factsOf(security),
       sources: { goplus: security === undefined ? 'mislukt' : security === null ? 'onbekend' : 'ok', dexscreener: pairs === undefined ? 'mislukt' : 'ok', geckoterminal: pools === undefined ? 'mislukt' : 'ok' },
       ...analyzeToken({ chain: where, address: key, security: security ?? null, pairs: pairs ?? null, pools: pools ?? null, now }),
     };

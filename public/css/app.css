@@ -307,3 +307,7 @@ select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .review { border-top: 1px solid rgba(141, 153, 196, 0.2); }
 .review ul { margin: 0 0 8px; padding-left: 20px; }
 a.btn { display: inline-block; text-decoration: none; }
+
+/* Fase 12 en 13 */
+.check { display: flex; gap: 8px; align-items: center; }
+.check input { width: auto; }

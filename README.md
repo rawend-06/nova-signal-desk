@@ -509,6 +509,42 @@ Zondag om 19u (`WEEKLY_REPORT_CRON`) krijg je een melding met de markt van de we
 waren, wat de agent leerde en welke events eraan komen. De pagina staat onder **Dashboard → 🗓️ Weekrapport**. Events komen
 uit het verzamelde nieuws; een Fed- of CPI-datum die niet in de bronnen stond, ontbreekt.
 
+## Radar voor nieuwe munten
+
+**Dashboard → 🆕 Nieuwe munten.** Elk half uur (`DISCOVERY_CRON`) zoekt de app nieuwe tokens op DexScreener en
+GeckoTerminal, zonder AI.
+
+1. Een token wordt pas na 24 uur bekeken. Een grof filter op liquiditeit en volume gooit het meeste weg.
+2. Wat overblijft krijgt de volledige scam-check, plus houders, website/sociale media, noteringen (CoinGecko) en
+   vermeldingen in het verzamelde nieuws.
+3. Oordeel: 🔴 waarschijnlijk oplichting, ⚠️ hoog risico of 🟡 interessant om te volgen. Alleen 🟡 wordt gemeld, met een
+   maximum per dag. De pagina toont alles, ook waarom iets genegeerd werd.
+
+- **De meeste nieuwe tokens verliezen binnen korte tijd het grootste deel van hun waarde.** 🟡 is geen aankoopadvies.
+- De leeftijd telt niet mee in het oordeel (elke munt van de radar is jong); ze staat wel bij de risico's.
+- De 🟡-munten worden na 1, 7 en 30 dagen nagemeten. Doen ze het slecht, dan maakt de leer-job de drempels strenger
+  (nooit losser dan in de config).
+- Nieuwe munten van CoinGecko en aankondigingen van exchanges als aparte bron zitten er niet in (de CoinGecko-lijst is
+  betalend).
+- Instellingen: `config/scoring.yaml` → `discovery`.
+
+## Hype-modus
+
+**Dashboard → 🔥 Hype.** Voor lanceringen rond bekende namen, en voor tokens die je van dichtbij wil volgen.
+
+- **Melding van een lancering:** als minstens twee bronnen (of het officiële account) een token van een bekende naam
+  aankondigen. Het officiële contract komt **alleen** van de startpagina (`domains`) of het Bluesky-account (`bluesky`)
+  dat je in `config/scoring.yaml` → `hype.names` invult. Standaard zijn die leeg: dan zegt de app dat het adres niet te
+  bepalen is. Andere tokens met dezelfde naam staan als mogelijke nep-versie.
+- **Volgen:** maximaal 3 tokens tegelijk, elke 3 minuten (`HYPE_CRON`), 14 dagen lang. Een token zet je erin met het
+  contractadres, vanuit een melding, of vanuit de watchlist.
+- **Verkoopalarmen:** trailing stop (standaard 20 % onder het hoogste punt), liquiditeit of volume valt weg, veel meer
+  verkopen dan aankopen, makers of grote wallets houden minder, dalende aandacht, naderende unlock. Elk alarm noemt de
+  opties; de app doet zelf niets.
+- **Ik heb dit token:** vul op de tokenkaart je aankoopprijs, datum en trailing stop in. Er is geen gratis bron voor
+  unlock-schema's; een datum kun je zelf invullen.
+- Alarmen komen met enkele minuten vertraging. Bij een snelle crash kan de koers dan al veel lager staan.
+
 ## Meldingen via Telegram en bewaking
 
 De app kan je een Telegram-bericht sturen bij: een **nieuw sterk signaal** (KOPEN OVERWEGEN dat het vorige keer niet was),
@@ -639,6 +675,7 @@ src/
   watch/, scam/, sizing/          watchlist en alarmen, scam-check, positiegrootte
   journal/, tax/, weekly/         trading-dagboek, belastingoverzicht (CSV/PDF), weekrapport
   money/                          weergave in euro of dollar
+  discovery/, hype/               radar voor nieuwe munten, hype-modus
   guard/                          verlieslimiet (limits.js) en de gepauzeerde weergave van signalen
   accuracy/, backtest/            uitkomsten meten, trefkans vs. toeval, backtest-engine
   scoring/                        signaal-engine (engine.js), niveaus (tradeLevels.js), basisscore (aggregate.js)

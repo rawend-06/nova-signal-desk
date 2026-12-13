@@ -25,6 +25,9 @@ import { createScamCheck } from './scam/service.js';
 import { createWatch } from './watch/service.js';
 import { createJournal } from './journal/service.js';
 import { createWeekly } from './weekly/service.js';
+import { createDiscoveryRepo, createTokenRepo } from './db/repos/discovery.js';
+import { createDiscovery } from './discovery/service.js';
+import { createHype } from './hype/service.js';
 import { createPaperRepo } from './db/repos/paper.js';
 import { createLimitsRepo } from './db/repos/limits.js';
 import { createPaper } from './paper/service.js';
@@ -160,6 +163,8 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
   const journal = createJournal({ repo: createJournalRepo(db), portfolioRepo, candlesRepo, signalsRepo });
   const weekly = createWeekly({ repo: createWeeklyRepo(db), marketRepo, outcomesRepo, learningRepo, pulseRepo, limits, journal, config, notifier, timezone: env.TZ });
   const scam = createScamCheck({ repo: createScamRepo(db), sources, coins: config.coins.coins, log: log.child('scamcheck') });
+  const discovery = createDiscovery({ repo: createDiscoveryRepo(db), sources, scam, pulseRepo, settings: settingsRepo, learningRepo, notifier, config, log: log.child('nieuwe-munten') });
+  const hype = createHype({ repo: createTokenRepo(db), sources, scam, pulseRepo, marketRepo, settings: settingsRepo, learningRepo, notifier, currency, config, log: log.child('hype') });
   const alerts = createAlerts({ notifier, signalsRepo: shown, runsRepo, config, monitor, timezone: env.TZ, learningRepo, portfolio, paper, limits, currency });
   const nova = createNova({
     // Na een volledige ronde: eerst de signaalmeldingen, dan je eigen posities met de nieuwe signalen.
@@ -262,5 +267,7 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     journal,
     weekly,
     scam,
+    discovery,
+    hype,
   };
 }

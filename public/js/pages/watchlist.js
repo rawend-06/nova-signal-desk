@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { api, html, fmtDateTime, fmtPct, fmtUsd, priceUnit, tone } from '../lib.js';
 import { AdviceBadge } from '../components/signals.js';
+import { TokenList } from '../components/tokens.js';
 import { parseNumber } from '../numbers.js';
 
 const TYPES = [
@@ -34,9 +35,11 @@ export function WatchlistView() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [coin, setCoin] = useState('');
+  const [tokens, setTokens] = useState([]);
 
   useEffect(() => {
     api('/watch').then(setData).catch((e) => setError(e.message));
+    api('/tokens').then((r) => setTokens(r.tokens)).catch(() => {});
   }, []);
   const act = async (path, method, body) => {
     setError(null);
@@ -99,5 +102,8 @@ export function WatchlistView() {
         </article>`,
       )}
     </div>
+    ${tokens.length > 0 &&
+    html`<h2>Gevolgde tokens</h2>
+      <${TokenList} tokens=${tokens} onData=${(r) => setTokens(r.tokens)} onError=${setError} />`}
   `;
 }

@@ -160,6 +160,50 @@ const scoringFileSchema = z
         warnMemePct: z.number().min(0).max(100).default(20),
       })
       .prefault({}),
+    discovery: z
+      .object({
+        // Radar voor nieuwe munten (fase 12).
+        enabled: z.boolean().default(true),
+        minAgeHours: z.number().min(1).max(168).default(24),
+        maxAgeHours: z.number().min(2).max(720).default(168),
+        filter: z.object({ liquidityUsd: z.number().min(0).default(25_000), volume24hUsd: z.number().min(0).default(25_000), holders: z.number().int().min(0).default(300) }).prefault({}),
+        interesting: z.object({ liquidityUsd: z.number().min(0).default(100_000), volume24hUsd: z.number().min(0).default(100_000), holders: z.number().int().min(0).default(1000) }).prefault({}),
+        maxPerRun: z.number().int().min(1).max(600).default(150),
+        maxChecksPerRun: z.number().int().min(1).max(20).default(5),
+        maxAlertsPerDay: z.number().int().min(0).max(20).default(3),
+        keepDays: z.number().int().min(2).max(365).default(30),
+      })
+      .prefault({}),
+    hype: z
+      .object({
+        // Hype-modus (fase 13).
+        enabled: z.boolean().default(true),
+        maxTokens: z.number().int().min(1).max(10).default(3),
+        maxFollowed: z.number().int().min(1).max(100).default(30),
+        days: z.number().int().min(1).max(90).default(14),
+        trailPct: z.number().min(5).max(60).default(20),
+        liquidityDropPct: z.number().min(5).max(90).default(30),
+        volumeDropPct: z.number().min(10).max(95).default(70),
+        minVolumeH1Usd: z.number().min(0).default(10_000),
+        sellRatio: z.number().min(1.1).max(20).default(2),
+        minSells: z.number().int().min(1).default(50),
+        holderDropPts: z.number().min(0.5).max(50).default(3),
+        mentionDropPct: z.number().min(10).max(95).default(70),
+        minMentions: z.number().int().min(2).default(8),
+        unlockWarnDays: z.number().min(0).max(30).default(3),
+        minSources: z.number().int().min(1).max(10).default(2),
+        names: z
+          .array(
+            z.object({
+              name: z.string().min(3),
+              aliases: z.array(z.string().min(3)).default([]),
+              domains: z.array(z.string()).default([]),
+              bluesky: z.array(z.string()).default([]),
+            }),
+          )
+          .default([]),
+      })
+      .prefault({}),
     limits: z
       .object({
         rapidTrades: z.number().int().min(2).default(4),

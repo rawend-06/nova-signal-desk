@@ -117,7 +117,8 @@ function age(createdAt, now) {
   const label = 'Leeftijd van token en liquiditeitspaar';
   if (!createdAt) return unknown('age', label);
   const days = Math.max(0, (now - createdAt) / DAY);
-  const text = `Het oudste handelspaar is ${days < 1 ? 'minder dan 1 dag' : `${nl(Math.floor(days), 0)} dagen`} oud.`;
+  const whole = Math.floor(days);
+  const text = `Het oudste handelspaar is ${days < 1 ? 'minder dan 1 dag' : `${nl(whole, 0)} ${whole === 1 ? 'dag' : 'dagen'}`} oud.`;
   if (days < 3) return check('age', label, 'bad', `${text} De meeste oplichting gebeurt in de eerste dagen.`);
   return check('age', label, days < 30 ? 'warn' : 'ok', text);
 }
@@ -129,6 +130,9 @@ function liquiditySize(total) {
   if (total < 10_000) return check('liquidity', label, 'bad', `${text} Verkopen lukt dan nauwelijks zonder de koers te kelderen.`);
   return check('liquidity', label, total < 100_000 ? 'warn' : 'ok', text);
 }
+
+/** Strafpunten van een reeks controles (0–100). */
+export const scoreOf = (checks) => Math.min(100, checks.reduce((total, c) => total + (WEIGHT[c.level] ?? 0), 0));
 
 /**
  * @param {object} p
@@ -161,7 +165,7 @@ export function analyzeToken({ chain, security, address = null, pairs = null, po
 
   const complete = checks.every((c) => c.level !== 'unknown');
   const honey = checks[0].level === 'bad';
-  const score = honey ? 100 : Math.min(100, checks.reduce((total, c) => total + (WEIGHT[c.level] ?? 0), 0));
+  const score = honey ? 100 : scoreOf(checks);
   // Zonder contractcontrole zegt een lage score niets.
   const judged = security || score >= 30;
   const level = !judged ? 'onbekend' : score >= 60 ? 'hoog' : score >= 30 ? 'verhoogd' : 'geen_vlaggen';

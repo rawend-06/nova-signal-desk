@@ -3,9 +3,9 @@
 > Lees dit bestand eerst bij elke nieuwe sessie. Volledige opdracht: `NOVA_PROMPT_NIEUW.md`.
 
 ## Status
-- **Fase 0 t/m 11, fase 14 en fase B (back-ups) zijn klaar** (fase 11: 2026-12-13; hartslag-bewaking 2026-11-30). De sectie "Beveiliging" is afgewerkt (2026-11-30); de twee open punten zijn gedicht (2026-12-13). Volgende: fase 12 (wacht op go). Committen pas als de gebruiker het zegt.
+- **Alle fasen (0 t/m 14 en fase B, back-ups) zijn gebouwd** (fase 12 en 13: 2026-12-13; hartslag-bewaking 2026-11-30). De sectie "Beveiliging" is afgewerkt (2026-11-30); de twee open punten zijn gedicht (2026-12-13). Volgende: op de server installeren en de niet-geverifieerde punten hieronder controleren. Committen pas als de gebruiker het zegt.
 - **Deploy (2026-11-30):** de app is van de server gehaald en komt er pas weer op als alles klaar is. Controles op de server (Docker, Litestream, Ollama, Telegram) wachten dus tot dan; bij die nieuwe installatie de README volgen (incl. rechten op de snapshotmap).
-- Tests: `npm test` → 327/327 groen (fase 11, nepgeld, verlieslimiet, push, o.a. beveiliging/2FA, Mijn crypto, Waarom-uitleg, zelflerend systeem, back-ups, retentie, herstel, Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`, uitkomsten, trefkans vs. toeval, checker, backtest, overzicht, muntdetail + grafiekdata, agent-paneel, chat, Telegram, meldingen, bewaking).
+- Tests: `npm test` → 338/338 groen (fase 12 en 13, fase 11, nepgeld, verlieslimiet, push, o.a. beveiliging/2FA, Mijn crypto, Waarom-uitleg, zelflerend systeem, back-ups, retentie, herstel, Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`, uitkomsten, trefkans vs. toeval, checker, backtest, overzicht, muntdetail + grafiekdata, agent-paneel, chat, Telegram, meldingen, bewaking).
 
 ## Afgerond
 - [x] Voorstel structuur, database-schema en faseplan (akkoord gekregen).
@@ -144,10 +144,24 @@
   - **Dagboek** (`journal/`, terugblik na 7/30 dagen, patronen), **euro/dollar** (`money/currency.js`, knop bovenaan), **belasting** (`tax/`, CSV + zelf geschreven PDF), **weekrapport** (`weekly/`, zondag 19u + pagina)
   - In de browser getest met nepdata: watchlist, scam-check (live), weekrapport, dagboek, belasting, calculator, alarm via de chat, wisselen €/$, muntpagina, 375 px zonder horizontaal scrollen. Voorbeeld-PDF bekeken
 
+- [x] **Fase 12 — Radar voor nieuwe munten** en **Fase 13 — Hype-modus** (2026-12-13)
+  - Migratie `014_discovery.sql` (`radar_tokens`, `radar_outcomes`, `tokens`, `token_samples`, `token_alerts`, `hype_announcements`, `hype_history`), geen nieuwe dependencies, geen AI
+  - **Radar** (`discovery/`, `sources/discovery.js`, taak `munten.ontdekken` in de AI-wachtrij): DexScreener-profielen + nieuwe GeckoTerminal-pools → na 24 u grof filter → scam-check → 🔴/⚠️/🟡; alleen 🟡 gemeld (max. 3/dag); nameting na 1/7/30 dagen stelt de drempels bij (alleen strenger dan de config)
+  - **Hype** (`hype/`, taken `hype.aankondigingen` en `hype.volgen`): aankondigingen uit Pulse, officieel contract alleen uit ingestelde domeinen/Bluesky, max. 3 tokens van dichtbij, verkoopalarmen, na 14 dagen eruit; leer-job stelt de standaard trailing stop bij (15–25%)
+  - Gevolgde tokens (buiten `coins.yaml`) staan op de watchlist, met eigen aankoopprijs voor de trailing stop
+  - Live getest: ontdekken, grof filter, grondige controle en één hype-meting. In de browser met nepdata + een echt token: pagina's, volgen, hype-modus aan, 375 px
+
 ## Nog te doen
-- [ ] Fase 12 en 13
+- [ ] Eerste installatie op de server en de punten hieronder
 
 ## Openstaand / niet geverifieerd
+- **Fase 12 en 13 — wat niet geverifieerd is en beperkingen:**
+  - Nog geen enkele token heeft live 🟡 gehaald, en de ronde is niet over echte 24 uur gelopen (tijd nagebootst). Drempels zijn een eerste inschatting; kijk na een week op de pagina "Nieuwe munten" hoeveel er doorkomen
+  - GoPlus geeft voor gloednieuwe tokens vaak geen houderaantal: die halen dan geen 🟡. De gratis limiet (±30/min) is bij het testen een keer geraakt; zo'n token wordt de volgende ronde opnieuw geprobeerd
+  - Niet gebouwd: CoinGecko "nieuw toegevoegd" (betalend), Telegram als bron, transfers naar exchanges (geen gratis bron), automatische unlock-schema's
+  - Hype-detectie werkt op trefwoorden in Engelstalige (en enkele Nederlandse) teksten en is niet op een echte lancering getest. `domains`/`bluesky` per naam zijn leeg: zonder die wordt nooit een officieel adres gegeven
+  - Verkoopalarmen zijn met nagemaakte reeksen getest, niet op een echte crash. Houders (makers/top 10) worden hoogstens elke 30 minuten ververst
+  - Telegram-meldingen voor radar en hype niet tegen de echte API getest
 - **Fase 11 — wat niet geverifieerd is en beperkingen:**
   - Scam-check live getest op Ethereum en Solana met grote bekende tokens; **niet** met een echte honeypot, een gloednieuw token of de andere blockchains. De drempels en gewichten in `scam/analyze.js` zijn een eerste inschatting
   - Liquiditeit: alleen wat GoPlus over de LP-houders weet; Uniswap v3/v4-posities worden daarmee niet beoordeeld
@@ -225,7 +239,7 @@
   - Signalen op hetzelfde moment zijn niet onafhankelijk; t-waarden zijn daardoor te optimistisch. Tegenwicht: uitdunnen, t ≥ 2, walk-forward en ±10 %
   - Opslag: ±0,7 kB extra per signaal (26 munten × 24 rondes ≈ 0,4 MB/dag ≈ 160 MB/jaar). Signalen worden nooit opgeschoond; later eventueel kenmerken van signalen > 1 jaar oud wissen
   - Een nieuwe agent groeit met max. 10 %/keer (0,2 → 1,0 duurt ±17 succesvolle runs met telkens 30 nieuwe metingen). Bewust traag
-  - Radar-drempels (fase 12) en hype-lanceringen (fase 13) leren nog niet mee: die fasen bestaan nog niet
+  - Radar-drempels (fase 12) en de hype-trailing stop (fase 13) leren mee via de nachtelijke job
   - "Leren" verandert de Trendline-score van een munt voor de signalen, maar de los berekende 1d-indicatoren op de muntpagina (`/api/coins`) gebruiken de standaardgewichten
 
 - **Beveiliging — wat niet geverifieerd is en wat openblijft:**
@@ -406,7 +420,7 @@ export default {
 - Fase 8: `model_versions` (gewichten, metrics, actief, uitleg NL), `learning_log`, `feedback`, kolom `signals.features_json`
 - Fase 10 (gebouwd): `transactions` (koop/verkoop, munt van invoer + wisselkoers, kosten, notitie), `position_settings` (stop/doel), `position_status`, `position_status_log`
 - Fase 11 (gebouwd): `scam_checks`, `watchlist`, `price_alerts`, `journal_reviews`, `weekly_reports`
-- Fase 12–13: `radar_tokens`, `hype_tokens`
+- Fase 12–13 (gebouwd): `radar_tokens`, `radar_outcomes`, `tokens`, `token_samples`, `token_alerts`, `hype_announcements`, `hype_history`
 - Beveiliging (gebouwd): extra kolommen op `users` voor TOTP, `recovery_codes`
 - Fase 14: `paper_accounts`, `paper_trades`, `loss_limits`
 

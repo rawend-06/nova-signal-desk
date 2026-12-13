@@ -5,6 +5,7 @@ import { createCoinGecko } from './coingecko.js';
 import { createFearGreed, createFx } from './macro.js';
 import { createRss } from './rss.js';
 import { createScamSources } from './scam.js';
+import { createDiscoverySources } from './discovery.js';
 import { createReddit, createBluesky, createCryptoPanic } from './social.js';
 
 export function createSources({ env, log, heartbeats, http } = {}) {
@@ -19,5 +20,6 @@ export function createSources({ env, log, heartbeats, http } = {}) {
     bluesky: createBluesky({ http: client, env }),
     cryptopanic: createCryptoPanic({ http: client, env }),
     scam: createScamSources({ http: client, env }),
+    discovery: createDiscoverySources({ http: client, env }),
   };
 }

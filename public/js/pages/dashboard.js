@@ -7,11 +7,15 @@ import { Tabs } from '../components/tabs.js';
 import { WatchlistView } from './watchlist.js';
 import { ScanView } from './scan.js';
 import { WeeklyView } from './weekly.js';
+import { DiscoveryView } from './discovery.js';
+import { HypeView } from './hype.js';
 
 const TABS = [
   { key: null, label: 'Overzicht' },
   { key: 'watchlist', label: '👀 Watchlist', page: WatchlistView },
   { key: 'scan', label: '🔍 Scam-check', page: ScanView },
+  { key: 'nieuw', label: '🆕 Nieuwe munten', page: DiscoveryView },
+  { key: 'hype', label: '🔥 Hype', page: HypeView },
   { key: 'weekrapport', label: '🗓️ Weekrapport', page: WeeklyView },
 ];
 

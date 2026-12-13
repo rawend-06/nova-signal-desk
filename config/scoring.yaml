@@ -157,3 +157,45 @@ sizing:
   highRiskFactor: 0.5    # ... en bij hoog of onbekend risico
   warnCoinPct: 40        # waarschuwing als één munt meer dan dit % van je portfolio is
   warnMemePct: 20        # waarschuwing als meme coins samen meer dan dit zijn
+
+# Radar voor nieuwe munten (fase 12).
+discovery:
+  enabled: true
+  minAgeHours: 24          # pas beoordelen als het handelspaar zo oud is
+  maxAgeHours: 168         # ouder dan 7 dagen is niet "nieuw" meer
+  filter:                  # grof filter: wat hieronder zit, wordt genegeerd
+    liquidityUsd: 25000
+    volume24hUsd: 25000
+    holders: 300
+  interesting:             # minimum voor 🟡 (de leer-job kan dit strenger zetten)
+    liquidityUsd: 100000
+    volume24hUsd: 100000
+    holders: 1000
+  maxPerRun: 150           # hoeveel wachtende tokens per ronde grof gefilterd worden
+  maxChecksPerRun: 5       # hoeveel volledige scam-checks per ronde
+  maxAlertsPerDay: 3       # hoogstens zoveel 🟡-meldingen per dag
+  keepDays: 30             # afgekeurde tokens zo lang tonen
+
+# Hype-modus (fase 13).
+hype:
+  enabled: true
+  maxTokens: 3             # zoveel tokens tegelijk van dichtbij volgen
+  days: 14                 # daarna vanzelf uit hype-modus
+  trailPct: 20             # trailing stop: % onder het hoogste punt (leer-job: 15–25)
+  liquidityDropPct: 30
+  volumeDropPct: 70
+  sellRatio: 2             # waarschuwen bij 2× zoveel verkopen als aankopen (laatste uur)
+  holderDropPts: 3         # makers of grote wallets houden zoveel procentpunt minder
+  mentionDropPct: 70
+  minSources: 2            # zoveel verschillende bronnen nodig (of het officiële account zelf)
+  # Bekende namen. Alleen uit "domains" (startpagina) en "bluesky" (handles) hieronder
+  # wordt ooit een officieel contractadres gehaald. Controleer ze zelf.
+  names:
+    - { name: Trump, aliases: [Donald Trump] }
+    - { name: Melania Trump }
+    - { name: Elon Musk }
+    - { name: Milei, aliases: [Javier Milei] }
+    - { name: Telegram }
+    - { name: OpenSea }
+    - { name: MetaMask }
+    - { name: Base }

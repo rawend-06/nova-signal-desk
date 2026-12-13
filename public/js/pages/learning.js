@@ -14,6 +14,8 @@ const STATUS = {
   hervat: { text: 'hervat', cls: 'badge-info' },
   teruggezet: { text: 'teruggezet', cls: 'badge-info' },
   fout: { text: 'fout', cls: 'badge-bad' },
+  radar: { text: 'radar bijgesteld', cls: 'badge-info' },
+  hype: { text: 'hype bijgesteld', cls: 'badge-info' },
 };
 const SOURCE = { start: 'startmodel', leren: 'geleerd', terugzetten: 'teruggezet' };
 const VERDICT_CLS = { voorspellend: 'badge-good', averechts: 'badge-bad', weinig: 'badge-warn', te_weinig_data: 'badge-muted', geen_variatie: 'badge-muted' };

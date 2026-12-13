@@ -11,7 +11,7 @@ const LEVEL = {
   bad: ['🔴', 'probleem'],
 };
 const Level = ({ level }) => html`<span title=${LEVEL[level][1]} aria-label=${LEVEL[level][1]} role="img">${LEVEL[level][0]}</span>`;
-const KIND = { signal: 'Nieuw signaal', position_status: 'Jouw positie', position_stop: 'Stop-loss', position_target: 'Doelprijs', loss_limit: 'Verlieslimiet', learning: 'Geleerd', pump_dump: 'Pump & dump', daily: 'Dagelijkse samenvatting', monitor: 'Bewaking', backup: 'Back-up', test: 'Test' };
+const KIND = { signal: 'Nieuw signaal', position_status: 'Jouw positie', position_stop: 'Stop-loss', position_target: 'Doelprijs', loss_limit: 'Verlieslimiet', learning: 'Geleerd', pump_dump: 'Pump & dump', daily: 'Dagelijkse samenvatting', monitor: 'Bewaking', backup: 'Back-up', test: 'Test', watch_price: 'Prijsalarm', watch_signal: 'Advies gewijzigd', weekly: 'Weekrapport', radar_token: 'Nieuwe munt', hype_launch: 'Lancering', hype_sell: 'Hype-alarm', hype_end: 'Hype voorbij' };
 const SENT = { sent: 'verstuurd', failed: 'mislukt', skipped: 'niet verstuurd (geen Telegram of pushtoestel)' };
 
 /** Meldingen via Telegram: status, testknop en wat er recent verstuurd is. */

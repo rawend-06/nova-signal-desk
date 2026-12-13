@@ -10,6 +10,7 @@ import { loadAgents } from './core/agentLoader.js';
 import { createContext } from './context.js';
 import { createApp } from './app.js';
 import { SELF } from './core/monitor.js';
+import { AI_PRIORITY } from './core/aiQueue.js';
 
 async function main() {
   const env = loadEnv();
@@ -57,7 +58,24 @@ async function main() {
   scheduler.add('watchlist.alarmen', '5,20,35,50 * * * *', () => ctx.watch.run());
   scheduler.add('dagboek.terugblik', '40 6 * * *', () => ctx.journal.run());
   scheduler.add('rapport.wekelijks', env.WEEKLY_REPORT_CRON, () => ctx.weekly.run());
-  scheduler.add('leren.nachtelijk', env.LEARNING_CRON, () => ctx.learning.run({ trigger: 'planning' }));
+  // Nieuwe munten: in de AI-wachtrij (laagste voorrang), zodat ze nooit samen met een AI-taak draait.
+  scheduler.add('munten.ontdekken', env.DISCOVERY_CRON, () =>
+    ctx.aiQueue.enqueue(
+      async () => {
+        await ctx.discovery.run();
+        await ctx.hype.refresh();
+      },
+      { label: 'radar nieuwe munten', priority: AI_PRIORITY.background },
+    ),
+  );
+  scheduler.add('hype.aankondigingen', '*/10 * * * *', () => ctx.hype.detect());
+  scheduler.add('hype.volgen', env.HYPE_CRON, () => ctx.hype.tick());
+  scheduler.add('leren.nachtelijk', env.LEARNING_CRON, async () => {
+    await ctx.learning.run({ trigger: 'planning' });
+    if (ctx.learningRepo.isPaused()) return;
+    ctx.discovery.learn();
+    ctx.hype.learn();
+  });
   scheduler.add('onderhoud.opschonen', '17 * * * *', () => {
     const sessions = ctx.sessionsRepo.purgeExpired();
     const attempts = ctx.loginAttemptsRepo.purgeOlderThan(Date.now() - 7 * 864e5);
