@@ -23,10 +23,11 @@ export function parseCookies(header = '') {
   return out;
 }
 
-export function createSessionManager({ sessionsRepo, usersRepo, ttlHours, secure }) {
+export function createSessionManager({ sessionsRepo, usersRepo, ttlHours, maxDays = 30, secure }) {
   // __Host- prefix dwingt Secure + Path=/ + geen Domain af (alleen mogelijk over HTTPS).
   const cookieName = secure ? '__Host-nova_sid' : 'nova_sid';
   const ttlMs = ttlHours * 60 * 60 * 1000;
+  const maxMs = maxDays * 24 * 60 * 60 * 1000; // ook bij dagelijks gebruik: daarna opnieuw inloggen
 
   const cookieOptions = (maxAgeMs) => ({
     httpOnly: true,
@@ -43,11 +44,11 @@ export function createSessionManager({ sessionsRepo, usersRepo, ttlHours, secure
       idHash: sha256(sid),
       userId,
       csrfToken,
-      expiresAt: Date.now() + ttlMs,
+      expiresAt: Date.now() + Math.min(ttlMs, maxMs),
       ip: ip ?? null,
       userAgent: userAgent ? String(userAgent).slice(0, 200) : null,
     });
-    res.cookie(cookieName, sid, cookieOptions(ttlMs));
+    res.cookie(cookieName, sid, cookieOptions(Math.min(ttlMs, maxMs)));
     return { csrfToken };
   }
 
@@ -71,7 +72,7 @@ export function createSessionManager({ sessionsRepo, usersRepo, ttlHours, secure
     const idHash = sha256(sid);
     const row = sessionsRepo.get(idHash);
     const now = Date.now();
-    if (!row || row.expires_at < now) {
+    if (!row || row.expires_at < now || row.created_at + maxMs <= now) {
       if (row) sessionsRepo.delete(idHash);
       res.clearCookie(cookieName, { ...cookieOptions(0), maxAge: undefined });
       return next();
@@ -81,8 +82,9 @@ export function createSessionManager({ sessionsRepo, usersRepo, ttlHours, secure
 
     // Glijdende vervaldatum: bij activiteit opnieuw verlengen (max. eens per 15 min).
     if (now - row.last_seen_at > TOUCH_INTERVAL_MS) {
-      sessionsRepo.touch(idHash, now + ttlMs);
-      res.cookie(cookieName, sid, cookieOptions(ttlMs));
+      const life = Math.min(ttlMs, row.created_at + maxMs - now);
+      sessionsRepo.touch(idHash, now + life);
+      res.cookie(cookieName, sid, cookieOptions(life));
     }
     req.sessionIdHash = idHash;
     req.session = { userId: user.id, csrfToken: row.csrf_token };

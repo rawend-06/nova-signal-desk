@@ -20,7 +20,8 @@ export function getDummyHash() {
 export function checkPasswordStrength(password, username = '') {
   if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH)
     return `Wachtwoord moet minstens ${MIN_PASSWORD_LENGTH} tekens lang zijn.`;
-  if (password.length > 200) return 'Wachtwoord is te lang (max 200 tekens).';
+  // bcrypt negeert alles na 72 bytes: een langer wachtwoord zou schijnveiligheid geven.
+  if (Buffer.byteLength(password, 'utf8') > 72) return 'Wachtwoord is te lang (max 72 tekens; letters met accenten tellen dubbel).';
   if (username && password.toLowerCase().includes(username.toLowerCase()))
     return 'Wachtwoord mag je gebruikersnaam niet bevatten.';
   if (new Set(password).size < 6) return 'Wachtwoord bevat te weinig verschillende tekens.';

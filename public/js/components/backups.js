@@ -56,7 +56,7 @@ export function Backups() {
     <p class="muted small">
       Elke nacht (<code>${data.cron}</code>) maakt de app een kopie van de database en controleert die. Bewaard: de laatste 7 dagen en
       daarvoor 4 weken. Map: <code class="break">${data.dir}</code>. Een back-up op dezelfde schijf beschermt niet tegen een kapotte schijf: download er
-      af en toe een naar een ander toestel, en bewaar die veilig (al je gegevens zitten erin).
+      af en toe een naar een ander toestel, en bewaar die veilig (al je gegevens zitten erin, ook de gegevens om in te loggen).
     </p>
     ${data.pending && html`<p class="warn-text small">Klaargezet om terug te zetten bij de volgende start: ${data.pending}</p>`}
     <p>
@@ -69,7 +69,7 @@ export function Backups() {
       <p><strong>${asking} terugzetten?</strong></p>
       <p class="small">
         Alles wat na dat moment is toegevoegd verdwijnt uit de app. De huidige gegevens worden eerst bewaard als veiligheidskopie.
-        De app herstart, en je logt opnieuw in met het wachtwoord van toen.
+        De app herstart, en je logt opnieuw in met het wachtwoord en de tweestapsverificatie van toen (stond die toen uit, dan staat ze weer uit).
       </p>
       <p>
         <button class="btn btn-primary" onClick=${() => restore(asking)} disabled=${busy}>Ja, terugzetten</button>${' '}

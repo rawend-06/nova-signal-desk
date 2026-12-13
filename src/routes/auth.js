@@ -5,21 +5,23 @@ import { getDummyHash, verifyPassword } from '../auth/password.js';
 const LoginSchema = z.object({
   username: z.string().trim().min(1).max(64),
   password: z.string().min(1).max(200),
+  code: z.string().trim().max(32).optional(), // tweede stap: code uit de app of een herstelcode
 });
 
-export function createAuthRouter({ usersRepo, sessions, loginLimiter, log }) {
+export function createAuthRouter({ usersRepo, sessions, loginLimiter, twoFactor, log }) {
   const router = Router();
 
   router.post('/login', async (req, res) => {
     const parsed = LoginSchema.safeParse(req.body ?? {});
     if (!parsed.success) return res.status(400).json({ error: 'Vul gebruikersnaam en wachtwoord in.' });
-    const { username, password } = parsed.data;
+    const { username, password, code } = parsed.data;
     const ip = req.ip;
 
-    const limit = loginLimiter.check(ip, username);
-    if (limit.blocked) {
-      res.set('Retry-After', String(limit.retryAfterSec));
-      const min = Math.ceil(limit.retryAfterSec / 60);
+    // De poging telt meteen mee, zodat gelijktijdige pogingen niet onder de limiet door kunnen.
+    const attempt = loginLimiter.reserve(ip, username);
+    if (attempt.blocked) {
+      res.set('Retry-After', String(attempt.retryAfterSec));
+      const min = Math.ceil(attempt.retryAfterSec / 60);
       return res
         .status(429)
         .json({ error: `Te veel mislukte pogingen. Probeer opnieuw over ${min} minuut${min === 1 ? '' : 'en'}.` });
@@ -27,12 +29,26 @@ export function createAuthRouter({ usersRepo, sessions, loginLimiter, log }) {
 
     const user = usersRepo.findByUsername(username);
     const ok = await verifyPassword(password, user?.password_hash ?? getDummyHash());
-    loginLimiter.record(ip, username, ok && !!user);
 
     if (!user || !ok) {
-      log.warn('Mislukte login', { ip, username });
+      // Een onbekende naam niet loggen: wie per ongeluk het wachtwoord in dat veld typt, mag niet in de logs belanden.
+      log.warn('Mislukte login', { ip, username: user ? user.username : '(onbekende naam)' });
       return res.status(401).json({ error: 'Ongeldige gebruikersnaam of wachtwoord.' });
     }
+
+    if (twoFactor.enabled(user)) {
+      if (!code) {
+        attempt.release(); // juist wachtwoord, nog geen code: geen mislukte poging
+        return res.status(401).json({ error: 'Vul de code uit je authenticator-app in.', totpRequired: true });
+      }
+      const used = twoFactor.verify(user.id, code);
+      if (!used) {
+        log.warn('Mislukte login: verkeerde tweede code', { ip, username: user.username });
+        return res.status(401).json({ error: 'Die code klopt niet of is al gebruikt.', totpRequired: true });
+      }
+      if (used === 'recovery') log.warn('Ingelogd met een herstelcode', { ip, username: user.username });
+    }
+    attempt.succeed();
 
     sessions.destroy(req, res, { clearCookie: false }); // sessie-fixatie voorkomen: altijd een nieuwe sessie
     const { csrfToken } = sessions.create(res, user.id, { ip, userAgent: req.get('user-agent') });

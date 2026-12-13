@@ -14,7 +14,7 @@ nieuws en sentiment tot **KOPEN OVERWEGEN / WACHTEN / VERMIJDEN** per munt, met 
 | 📰 **Pulse** | Nieuws en sentiment |
 | 🛡️ **Sentinel** | Risico, scam-checks en portfolio-bewaking |
 
-**Status:** fase 0 t/m 7, fase B (back-ups) en de hartslag-bewaking zijn klaar; zie [PROGRESS.md](PROGRESS.md) voor het plan.
+**Status:** fase 0 t/m 10, fase B (back-ups), de hartslag-bewaking en de beveiliging (met tweestapsverificatie) zijn klaar; zie [PROGRESS.md](PROGRESS.md) voor het plan.
 
 ---
 
@@ -27,6 +27,7 @@ git clone <jouw-repo> nova-signal-desk
 cd nova-signal-desk
 cp .env.example .env
 nano .env                         # pas aan waar nodig
+chmod 600 .env                    # alleen jij mag de sleutels lezen
 mkdir -p data backups/litestream backups/snapshots
 sudo chown -R 1000:1000 data backups/snapshots   # de app draait als gebruiker "node" (uid 1000)
 docker compose up -d --build
@@ -81,12 +82,36 @@ docker compose logs -f app
 
 ## Beveiliging
 
-- **Login** met bcrypt-hash, httpOnly/Secure/SameSite=Strict-sessiecookie (in SQLite, enkel als
-  hash bewaard), rate limiting (5 mislukte pogingen per 15 min per naam, 20 per IP).
+- **Login** met bcrypt-hash (wachtwoord 12–72 tekens), httpOnly/Secure/SameSite=Strict-sessiecookie (in SQLite alleen
+  als hash). Uitgelogd na 7 dagen zonder gebruik (`SESSION_TTL_HOURS`) en na 30 dagen sowieso (`SESSION_MAX_DAYS`).
+- **Rate limiting** op mislukte pogingen per 15 minuten: 5 per adres + naam, 20 per adres, 50 per naam over alle adressen
+  samen. Ook gelijktijdige pogingen tellen. Een vreemde kan jou zo niet met enkele foute pogingen buitensluiten.
+- **Tweestapsverificatie** (aanbevolen, zie hieronder).
 - **CSRF-token** op elke wijziging + controle van de `Origin`-header.
 - **Helmet** met strikte Content-Security-Policy (geen externe scripts), HSTS achter HTTPS.
-- Invoer gevalideerd met `zod`, JSON-body max 100 KB.
-- Container draait als niet-root, met read-only bestandssysteem.
+- Alle invoer gevalideerd met `zod`; JSON max. 100 KB (alleen ingelogd: 6 MB voor een grafiekfoto in de chat).
+- Tekst uit nieuws en sociale media gaat nooit naar het taalmodel.
+- Container draait als niet-root, met read-only bestandssysteem en zonder extra Linux-rechten.
+
+### Tweestapsverificatie instellen
+
+1. Installeer een gratis authenticator-app op je gsm (bv. Aegis, 2FAS of Google Authenticator).
+2. In de app: **Systeem → Beveiliging → Tweestapsverificatie instellen**, vul je wachtwoord in.
+3. Op je gsm: tik op **open in de app**. Op een ander toestel: kies in de authenticator "sleutel invoeren" (op tijd
+   gebaseerd) en typ de getoonde sleutel (er is geen QR-code).
+4. Vul de code van 6 cijfers in. **Bewaar de 10 herstelcodes** buiten je telefoon; elke code werkt één keer.
+
+Telefoon én herstelcodes kwijt? Op de server (dit logt ook alle sessies uit; je wachtwoord blijft):
+
+```bash
+docker compose run --rm app node scripts/create-user.js jouwnaam --zonder-2fa
+```
+
+Op de Systeem-pagina zie je ook welke apparaten ingelogd zijn en kun je de andere uitloggen.
+
+**Goed om te weten:** de sleutel van de tweestapsverificatie staat onversleuteld in de database, dus ook in de back-ups.
+Wie zo'n bestand in handen krijgt, kan codes maken (en ziet al je gegevens): bewaar back-ups veilig. Zet je een oudere
+back-up terug, dan gelden het wachtwoord en de tweestapsverificatie van dat moment.
 
 ### Ollama is NIET van buitenaf bereikbaar
 
@@ -102,7 +127,7 @@ Van buitenaf (vanaf je gsm of pc) moet `http://<server-ip>:11434` **niet** antwo
 
 ### Geheimen
 
-`.env`, `data/` (database) en `backups/` staan in `.gitignore`. Zet nooit keys of wachtwoorden
+`.env`, `data/` (database) en `backups/` staan in `.gitignore` (en dat wordt getest). Zet nooit keys of wachtwoorden
 in de code. Controleer voor een commit: `git status` mag geen `.env` tonen.
 
 ### Dependencies controleren
@@ -508,7 +533,7 @@ src/
   config/                         .env- en YAML-validatie
   db/                             SQLite, migraties, repositories
   backup/                         snapshots, retentie, herstel
-  auth/                           wachtwoorden, sessies, CSRF, rate limiting
+  auth/                           wachtwoorden, sessies, CSRF, rate limiting, tweestapsverificatie (totp.js, twoFactor.js)
   core/                           Nova (orchestrator), agent-contract/-loader, AI-wachtrij, planner
   agents/                         plug-in agents (+ _template.js)
   notify/                         Telegram (telegram.js), dedup (notifier.js), signaal- en dagmeldingen (alerts.js)

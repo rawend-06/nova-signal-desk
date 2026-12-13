@@ -44,27 +44,54 @@ export function csrfProtection({ exempt = [] } = {}) {
 }
 
 /**
- * Login-limiet op basis van mislukte pogingen in de database (overleeft herstarts).
- * Per gebruikersnaam: maxAttempts. Per IP: 4× zoveel (meerdere namen proberen).
+ * Login-limiet op basis van mislukte pogingen in de database (overleeft herstarten).
+ *  - per IP-adres + gebruikersnaam: maxAttempts
+ *  - per IP-adres (meerdere namen proberen): 4× zoveel
+ *  - per gebruikersnaam over alle adressen samen (gespreide aanval): 10× zoveel
+ * Zo kan één vreemd adres jou niet buitensluiten door expres foute wachtwoorden te sturen.
+ *
+ * `reserve` telt de poging meteen als mislukt, VOOR het wachtwoord gecontroleerd wordt. Die controle duurt
+ * even; zonder reservering kunnen tientallen gelijktijdige pogingen allemaal onder de limiet door.
  */
 export function createLoginLimiter({ attemptsRepo, maxAttempts, windowMin }) {
   const windowMs = windowMin * 60 * 1000;
-  return {
-    check(ip, username) {
-      const since = Date.now() - windowMs;
-      const byUser = username ? attemptsRepo.failuresByUser(username.toLowerCase(), since) : { n: 0 };
-      const byIp = attemptsRepo.failuresByIp(ip, since);
-      const blocked = byUser.n >= maxAttempts || byIp.n >= maxAttempts * 4;
-      if (!blocked) return { blocked: false };
-      const first = Math.min(byUser.n >= maxAttempts ? byUser.first : Infinity, byIp.n >= maxAttempts * 4 ? byIp.first : Infinity);
-      const retryAfterSec = Math.max(1, Math.ceil((first + windowMs - Date.now()) / 1000));
-      return { blocked: true, retryAfterSec };
-    },
-    record(ip, username, ok) {
-      attemptsRepo.record(ip, username ? username.toLowerCase() : null, ok);
-      if (ok) attemptsRepo.clearFailures(username.toLowerCase(), ip);
-    },
-  };
+
+  function check(ip, username) {
+    const since = Date.now() - windowMs;
+    const name = username.toLowerCase();
+    const limits = [
+      [attemptsRepo.failuresByPair(ip, name, since), maxAttempts],
+      [attemptsRepo.failuresByIp(ip, since), maxAttempts * 4],
+      [attemptsRepo.failuresByUser(name, since), maxAttempts * 10],
+    ].filter(([f, max]) => f.n >= max);
+    if (!limits.length) return { blocked: false };
+    const free = Math.max(...limits.map(([f]) => f.first + windowMs));
+    return { blocked: true, retryAfterSec: Math.max(1, Math.ceil((free - Date.now()) / 1000)) };
+  }
+
+  /**
+   * Controleert de limiet en boekt de poging in één synchrone stap.
+   * @returns {{ blocked: true, retryAfterSec: number } | { blocked: false, succeed: () => void, release: () => void }}
+   *   succeed = juist: de mislukte pogingen van dit adres + deze naam vervallen
+   *   release = telt niet mee (bv. wachtwoord juist, tweede code nog niet ingevuld)
+   *   niets aanroepen = mislukt
+   */
+  function reserve(ip, username) {
+    const limit = check(ip, username);
+    if (limit.blocked) return limit;
+    const name = username.toLowerCase();
+    const id = attemptsRepo.record(ip, name, false);
+    return {
+      blocked: false,
+      succeed() {
+        attemptsRepo.clearFailures(ip, name);
+        attemptsRepo.record(ip, name, true);
+      },
+      release: () => attemptsRepo.remove(id),
+    };
+  }
+
+  return { check, reserve };
 }
 
 /** Eenvoudige in-memory limiet per IP voor de hele API (bescherming tegen lussen/misbruik). */

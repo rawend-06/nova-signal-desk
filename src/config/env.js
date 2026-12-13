@@ -21,7 +21,8 @@ const schema = z.object({
   TZ: z.string().default('Europe/Brussels'),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
 
-  SESSION_TTL_HOURS: int(168, 1, 24 * 90),
+  SESSION_TTL_HOURS: int(168, 1, 24 * 90), // uitgelogd na zoveel uur zonder gebruik
+  SESSION_MAX_DAYS: int(30, 1, 365), // en na zoveel dagen sowieso opnieuw inloggen
   COOKIE_SECURE: bool('true'),
   TRUST_PROXY: z.string().default('1'),
   PUBLIC_ORIGIN: z.union([z.literal(''), z.url()]).default(''),

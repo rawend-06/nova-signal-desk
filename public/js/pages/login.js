@@ -5,6 +5,8 @@ import { Disclaimer } from '../components/layout.js';
 export function LoginPage({ onLogin, setupRequired, offline }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [needCode, setNeedCode] = useState(false); // tweede stap (tweestapsverificatie)
   const [error, setError] = useState(offline ? 'Geen verbinding met de server.' : null);
   const [busy, setBusy] = useState(false);
 
@@ -13,10 +15,18 @@ export function LoginPage({ onLogin, setupRequired, offline }) {
     setBusy(true);
     setError(null);
     try {
-      onLogin(await api('/auth/login', { method: 'POST', body: { username, password } }));
+      onLogin(await api('/auth/login', { method: 'POST', body: { username, password, ...(needCode && code.trim() ? { code: code.trim() } : {}) } }));
     } catch (err) {
-      setError(err.message);
-      setPassword('');
+      setCode('');
+      if (err.body?.totpRequired) {
+        // Wachtwoord klopt: bewaren en de code vragen. De eerste keer is dat geen fout.
+        setError(needCode ? err.message : null);
+        setNeedCode(true);
+      } else {
+        setError(err.message);
+        setPassword('');
+        setNeedCode(false);
+      }
     } finally {
       setBusy(false);
     }
@@ -56,6 +66,21 @@ export function LoginPage({ onLogin, setupRequired, offline }) {
             onInput=${(e) => setPassword(e.currentTarget.value)}
           />
         </label>
+        ${needCode &&
+        html`<label>
+          Code uit je authenticator-app
+          <input
+            name="code"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            autocapitalize="none"
+            maxlength="32"
+            ref=${(el) => el && !el.dataset.focused && ((el.dataset.focused = '1'), el.focus())}
+            value=${code}
+            onInput=${(e) => setCode(e.currentTarget.value)}
+          />
+          <span class="small">Telefoon niet bij de hand? Vul een herstelcode in.</span>
+        </label>`}
         ${error && html`<p class="error" role="alert">${error}</p>`}
         <button class="btn btn-primary" type="submit" disabled=${busy}>${busy ? 'Bezig…' : 'Inloggen'}</button>
         <${Disclaimer} />

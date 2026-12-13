@@ -290,3 +290,9 @@ select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .nav-bottom a { min-width: 0; }
 @media (max-width: 460px) { .nav-bottom a { font-size: 0.64rem; } .nav-bottom a span:first-child { font-size: 1.15rem; } }
 @media (min-width: 760px) and (max-width: 940px) { .nav-top a { padding-left: 8px; padding-right: 8px; font-size: 0.85rem; } }
+
+/* ── Beveiliging ── */
+.codes { list-style: none; padding: 0; margin: 8px 0 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; font-size: 1rem; }
+.secret { display: inline-block; margin-top: 6px; font-size: 1rem; letter-spacing: 0.05em; overflow-wrap: anywhere; user-select: all; }
+.steps { padding-left: 18px; display: grid; gap: 8px; line-height: 1.5; }
+.card h3 { font-size: 1rem; margin: 16px 0 6px; }

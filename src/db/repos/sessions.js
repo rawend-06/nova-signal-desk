@@ -7,6 +7,8 @@ export function createSessionsRepo(db) {
   const del = db.prepare('DELETE FROM sessions WHERE id_hash = ?');
   const delUser = db.prepare('DELETE FROM sessions WHERE user_id = ?');
   const purge = db.prepare('DELETE FROM sessions WHERE expires_at < ?');
+  const forUser = db.prepare('SELECT * FROM sessions WHERE user_id = ? AND expires_at >= ? ORDER BY last_seen_at DESC');
+  const delOthers = db.prepare('DELETE FROM sessions WHERE user_id = ? AND id_hash != ?');
 
   return {
     create: (row) => insert.run({ now: Date.now(), ...row }),
@@ -14,6 +16,9 @@ export function createSessionsRepo(db) {
     touch: (idHash, expiresAt) => touch.run(Date.now(), expiresAt, idHash),
     delete: (idHash) => del.run(idHash),
     deleteForUser: (userId) => delUser.run(userId),
+    listForUser: (userId) => forUser.all(userId, Date.now()),
+    /** Overal uitloggen behalve de sessie `keepHash`. Geeft het aantal beëindigde sessies. */
+    deleteOthers: (userId, keepHash) => delOthers.run(userId, keepHash).changes,
     purgeExpired: () => purge.run(Date.now()).changes,
   };
 }

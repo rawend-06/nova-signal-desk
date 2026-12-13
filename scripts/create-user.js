@@ -3,6 +3,9 @@
 //   npm run user:create -- <gebruikersnaam>
 //   docker compose run --rm app node scripts/create-user.js <gebruikersnaam>
 //
+// Telefoon én herstelcodes kwijt? Zet de tweestapsverificatie uit (kan alleen op de server):
+//   docker compose run --rm app node scripts/create-user.js <gebruikersnaam> --zonder-2fa
+//
 // Het wachtwoord wordt onzichtbaar gevraagd. Niet-interactief kan via de omgevingsvariabele
 // NOVA_PASSWORD (bv. in een script), maar dan komt het in je shell-geschiedenis: liever niet.
 import path from 'node:path';
@@ -37,6 +40,19 @@ async function main() {
   const db = openDatabase(path.join(env.DATA_DIR, 'nova.db'));
   migrate(db);
   const users = createUsersRepo(db);
+
+  if (process.argv.includes('--zonder-2fa')) {
+    const user = users.findByUsername(username);
+    if (!user) {
+      console.error(`Gebruiker "${username}" bestaat niet.`);
+      process.exit(1);
+    }
+    users.disableTotp(user.id);
+    createSessionsRepo(db).deleteForUser(user.id);
+    console.log(`Tweestapsverificatie van "${user.username}" uitgeschakeld en alle sessies uitgelogd. Het wachtwoord is niet gewijzigd.`);
+    db.close();
+    return;
+  }
 
   let password = process.env.NOVA_PASSWORD;
   if (!password) {

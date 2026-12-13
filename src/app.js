@@ -20,6 +20,7 @@ import { createNotificationsRouter } from './routes/notifications.js';
 import { createBackupsRouter } from './routes/backups.js';
 import { createLearningRouter, createFeedbackRouter } from './routes/learning.js';
 import { createPortfolioRouter } from './routes/portfolio.js';
+import { createSecurityRouter } from './routes/security.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -76,12 +77,12 @@ export function createApp(ctx) {
   // ── API ──
   const api = express.Router();
   api.use(apiRateLimit({ perMinute: 300 }));
-  // Alleen de chat mag een afbeelding meesturen (max. 4 MB, als base64 ≈ 5,4 MB); de rest blijft klein.
-  // Zonder cookie (dus niet ingelogd) blijft de gewone kleine limiet gelden.
-  const bigJson = express.json({ limit: '6mb' });
-  api.use('/chat', (req, res, next) => (req.headers.cookie ? bigJson(req, res, next) : next()));
-  api.use(express.json({ limit: '100kb' }));
+  // Eerst de sessie, dan pas de inhoud inlezen: alleen wie echt ingelogd is mag in de chat een afbeelding
+  // meesturen (max. 4 MB, als base64 ≈ 5,4 MB); voor al de rest geldt de kleine limiet.
   api.use(sessions.middleware);
+  const bigJson = express.json({ limit: '6mb' });
+  api.use('/chat', (req, res, next) => (req.user ? bigJson(req, res, next) : next()));
+  api.use(express.json({ limit: '100kb' }));
   api.use(originCheck({ publicOrigin: env.PUBLIC_ORIGIN }));
   api.use(csrfProtection({ exempt: ['/auth/login'] }));
   api.use((req, res, next) => {
@@ -90,6 +91,7 @@ export function createApp(ctx) {
   });
   api.use('/auth', createAuthRouter({ ...ctx, log: log.child('auth') }));
   api.use(requireAuth);
+  api.use('/security', createSecurityRouter({ ...ctx, log: log.child('beveiliging') }));
   api.use('/agents', createAgentsRouter(ctx));
   api.use('/runs', createRunsRouter(ctx));
   api.use('/market', createMarketRouter(ctx));

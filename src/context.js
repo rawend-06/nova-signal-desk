@@ -29,6 +29,7 @@ import { createReporter } from './core/reporter.js';
 import { createSources } from './sources/index.js';
 import { createSessionManager } from './auth/sessions.js';
 import { createLoginLimiter } from './auth/security.js';
+import { createTwoFactor } from './auth/twoFactor.js';
 import { createAiQueue } from './core/aiQueue.js';
 import { createNova } from './core/nova.js';
 import { createScheduler } from './core/scheduler.js';
@@ -54,6 +55,7 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     sessionsRepo,
     usersRepo,
     ttlHours: env.SESSION_TTL_HOURS,
+    maxDays: env.SESSION_MAX_DAYS,
     secure: env.COOKIE_SECURE,
   });
   const loginLimiter = createLoginLimiter({
@@ -61,6 +63,7 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     maxAttempts: env.LOGIN_MAX_ATTEMPTS,
     windowMin: env.LOGIN_WINDOW_MIN,
   });
+  const twoFactor = createTwoFactor({ usersRepo });
   const aiQueue = createAiQueue({ timeoutMs: env.AI_TASK_TIMEOUT_MS, log: log.child('ai') });
   ollama ??= createOllamaClient({ baseUrl: env.OLLAMA_URL, model: env.OLLAMA_MODEL, visionModel: env.OLLAMA_VISION_MODEL, numCtx: env.OLLAMA_NUM_CTX });
   const reporter = createReporter({
@@ -176,6 +179,7 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     sources,
     sessions,
     loginLimiter,
+    twoFactor,
     aiQueue,
     nova,
     scheduler,

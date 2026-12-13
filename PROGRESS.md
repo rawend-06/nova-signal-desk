@@ -3,9 +3,9 @@
 > Lees dit bestand eerst bij elke nieuwe sessie. Volledige opdracht: `NOVA_PROMPT_NIEUW.md`.
 
 ## Status
-- **Fase 0 t/m 10 en fase B (back-ups) zijn klaar**, plus de hartslag-bewaking uit fase 14 (punt 3) (2026-11-30). Volgende: fase 11 (wacht op go). Committen pas als de gebruiker het zegt.
+- **Fase 0 t/m 10 en fase B (back-ups) zijn klaar**, plus de hartslag-bewaking uit fase 14 (punt 3) (2026-11-30). De sectie "Beveiliging" is afgewerkt (2026-11-30). Volgende: fase 11 (wacht op go). Committen pas als de gebruiker het zegt.
 - **Deploy (2026-11-30):** de app is van de server gehaald en komt er pas weer op als alles klaar is. Controles op de server (Docker, Litestream, Ollama, Telegram) wachten dus tot dan; bij die nieuwe installatie de README volgen (incl. rechten op de snapshotmap).
-- Tests: `npm test` → 281/281 groen (o.a. Mijn crypto, Waarom-uitleg, zelflerend systeem, back-ups, retentie, herstel, Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`, uitkomsten, trefkans vs. toeval, checker, backtest, overzicht, muntdetail + grafiekdata, agent-paneel, chat, Telegram, meldingen, bewaking).
+- Tests: `npm test` → 297/297 groen (o.a. beveiliging/2FA, Mijn crypto, Waarom-uitleg, zelflerend systeem, back-ups, retentie, herstel, Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`, uitkomsten, trefkans vs. toeval, checker, backtest, overzicht, muntdetail + grafiekdata, agent-paneel, chat, Telegram, meldingen, bewaking).
 
 ## Afgerond
 - [x] Voorstel structuur, database-schema en faseplan (akkoord gekregen).
@@ -21,6 +21,14 @@
   - UI (PWA-shell, Preact+htm zonder build): login, Dashboard (laatste ronde, ontbrekende agents, "Nu vernieuwen"), Agents-pagina (aan/uit, gewicht, laatst gedraaid, duur, fouten, laadfouten), Systeem-pagina (RAM, schijf, Ollama, AI-wachtrij, taken 🟢🟠🔴); disclaimer op elke pagina; mobiel getest (375 px)
   - Docker: multi-stage `Dockerfile` (non-root, healthcheck), `docker-compose.yml` (app op 127.0.0.1, read-only fs; ollama zonder poorten met 6g/3 cpus + NUM_PARALLEL=1/MAX_LOADED_MODELS=1/KEEP_ALIVE=5m; litestream-sidecar), `docker/litestream.yml`
   - README: installatie, Caddy, beveiligingscontroles (Ollama-poort), audit, Litestream-herstel, "Zelf een agent maken"
+
+- [x] **Beveiliging** (sectie uit de opdracht + controle van de bestaande code)
+  - **Gevonden en hersteld:** (1) de loginlimiet was te omzeilen met gelijktijdige pogingen (60 van 60 wachtwoorden getest bij limiet 5), doordat pas ná de bcrypt-controle geteld werd → poging wordt nu eerst gereserveerd (`loginLimiter.reserve`); (2) 5 foute pogingen van eender wie sloten de gebruikersnaam voor iedereen → nu 5 per adres+naam, 20 per adres, 50 per naam; een geslaagde login wist alleen de teller van dat adres; (3) sessies hadden geen maximale levensduur → `SESSION_MAX_DAYS` (30); (4) een willekeurige cookie volstond om 6 MB te laten inlezen op `/api/chat` → nu enkel met geldige sessie; (5) wachtwoorden > 72 bytes worden geweigerd bij aanmaken (bcrypt negeert de rest); (6) bij een onbekende naam wordt die niet meer gelogd
+  - **Tweestapsverificatie** (was "optioneel", nu gebouwd): TOTP zelf geschreven (`auth/totp.js`, getest met de RFC 6238-voorbeelden), migratie `011_security.sql`, codes eenmalig, ±30 s speling, 10 herstelcodes (enkel hash), instellen/uitzetten/nieuwe codes vragen opnieuw het wachtwoord (zelfde limiet; foutcode 400/429 zodat de app niet "uitlogt"), inschakelen/uitzetten logt andere sessies uit. Login in twee stappen (`totpRequired`, alleen na een juist wachtwoord). Noodgeval: `create-user.js <naam> --zonder-2fa`
+  - **UI:** kaart "Beveiliging" op de Systeem-pagina (2FA + ingelogde apparaten, andere uitloggen), codeveld op de loginpagina. API `/api/security`. Service worker-cache → `nova-shell-v8`
+  - **Docker:** app met `cap_drop: [ALL]` en `pids_limit`; `docker compose config` geldig
+  - **Opdracht-eisen nagekeken:** login, Ollama zonder poort, app enkel op 127.0.0.1, `.env`/database/back-ups niet in git (geen echte sleutels in de git-geschiedenis; alleen nep-testtokens), helmet, validatie, CSRF, `npm audit` (0 kwetsbaarheden). Tests bewaken nu ook compose en `.gitignore`/`.env.example`
+  - In de browser getest met wegwerpdata: instellen, herstelcodes, inloggen met herstelcode, 375 px
 
 - [x] **Fase 10 — Mijn portfolio (handmatig)**
   - Migratie `010_portfolio.sql`: `transactions`, `position_settings` (stop/doel), `position_status`, `position_status_log` (365 d; transacties blijven altijd)
@@ -188,6 +196,16 @@
   - Een nieuwe agent groeit met max. 10 %/keer (0,2 → 1,0 duurt ±17 succesvolle runs met telkens 30 nieuwe metingen). Bewust traag
   - Radar-drempels (fase 12) en hype-lanceringen (fase 13) leren nog niet mee: die fasen bestaan nog niet
   - "Leren" verandert de Trendline-score van een munt voor de signalen, maar de los berekende 1d-indicatoren op de muntpagina (`/api/coins`) gebruiken de standaardgewichten
+
+- **Beveiliging — wat niet geverifieerd is en wat openblijft:**
+  - Niet met een echte authenticator-app getest (wel met de RFC-voorbeelden); `cap_drop` niet in een draaiende container getest (eerste start op de server controleren)
+  - 2FA-sleutel staat onversleuteld in de database en back-ups (versleutelen met een sleutel uit `.env` kan later)
+  - Geen QR-code (zou een extra dependency vragen): link `otpauth://` of sleutel overtypen
+  - Een back-up downloaden of terugzetten vraagt alleen een geldige sessie, niet opnieuw wachtwoord/code
+  - Terugzetten van een oudere back-up zet ook wachtwoord en 2FA terug
+  - Een gespreide aanval (≥ 10 adressen) kan de gebruikersnaam 15 min blokkeren
+  - Geen melding bij een nieuwe login; wachtwoord wijzigen enkel via het script
+  - De controle was een eigen code-nazicht, geen externe pentest; `ollama/ollama:latest` is niet op een versie vastgezet
 
 - **Fase 10 — wat niet geverifieerd is, afwijkingen en beperkingen:**
   - **Eén onverklaarde crash** van de lokale testserver (Windows, Node 24, exitcode 3221226505, zonder uitvoer) rond de eerste invoer in de browser. Niet gereproduceerd in 10+ herhalingen (los script, kindproces, opnieuw in de browser). Op de server herstart Docker de app (`restart: unless-stopped`); let bij de eerste installatie in de logs op herstarts
@@ -358,6 +376,7 @@ export default {
 - Fase 10 (gebouwd): `transactions` (koop/verkoop, munt van invoer + wisselkoers, kosten, notitie), `position_settings` (stop/doel), `position_status`, `position_status_log`
 - Fase 11: `journal_evals`, `watchlist`, `alerts`, `weekly_reports`
 - Fase 12–13: `scam_checks`, `radar_tokens`, `hype_tokens`
+- Beveiliging (gebouwd): extra kolommen op `users` voor TOTP, `recovery_codes`
 - Fase 14: `paper_accounts`, `paper_trades`, `loss_limits`
 
 ## Faseplan (één commit per fase, werkende app na elke fase)

@@ -35,6 +35,8 @@ services:
       - /tmp
     security_opt:
       - no-new-privileges:true
+    cap_drop: [ALL]   # de app heeft geen enkel speciaal Linux-recht nodig
+    pids_limit: 200
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }

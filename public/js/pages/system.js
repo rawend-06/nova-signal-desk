@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Backups } from '../components/backups.js';
+import { SecurityCard } from '../components/security.js';
 import { api, html, fmtAgo, fmtBytes, fmtDateTime, fmtDuration } from '../lib.js';
 
 const dot = (tone) => html`<span class=${`dot dot-${tone}`} aria-hidden="true"></span>`;
@@ -175,6 +176,7 @@ export function SystemPage() {
       </div>
     </section>
 
+    <${SecurityCard} />
     <${Backups} />
 
     <${Notifications} />
