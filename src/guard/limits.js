@@ -151,5 +151,5 @@ export function createLossLimits({ repo, settings, portfolioRepo, candlesRepo, m
     return { ...signal, advice: ADVICE.WAIT, paused: true, levels: null, why: [pause.text] };
   }
 
-  return { set, evaluate, active, correct, rapidTrading, status, mask };
+  return { set, evaluate, active, correct, rapidTrading, status, mask, performance: lossSince };
 }

@@ -19,6 +19,12 @@ import { createExplainer } from './explain/service.js';
 import { createPortfolioRepo } from './db/repos/portfolio.js';
 import { createPortfolio } from './portfolio/service.js';
 import { createSettingsRepo } from './db/repos/settings.js';
+import { createScamRepo, createWatchRepo, createJournalRepo, createWeeklyRepo } from './db/repos/extras.js';
+import { createCurrency } from './money/currency.js';
+import { createScamCheck } from './scam/service.js';
+import { createWatch } from './watch/service.js';
+import { createJournal } from './journal/service.js';
+import { createWeekly } from './weekly/service.js';
 import { createPaperRepo } from './db/repos/paper.js';
 import { createLimitsRepo } from './db/repos/limits.js';
 import { createPaper } from './paper/service.js';
@@ -119,6 +125,7 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
   const learning = createLearning({ repo: learningRepo, config, log: log.child('leren'), notifier });
   const portfolioRepo = createPortfolioRepo(db);
   const settingsRepo = createSettingsRepo(db);
+  const currency = createCurrency({ settings: settingsRepo, marketRepo });
   const limits = createLossLimits({
     repo: createLimitsRepo(db),
     settings: settingsRepo,
@@ -145,10 +152,15 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     sources,
     config,
     notifier,
+    currency,
     log: log.child('portfolio'),
     timezone: env.TZ,
   });
-  const alerts = createAlerts({ notifier, signalsRepo: shown, runsRepo, config, monitor, timezone: env.TZ, learningRepo, portfolio, paper, limits });
+  const watch = createWatch({ repo: createWatchRepo(db), coins: config.coins.coins, signalsRepo, candlesRepo, marketRepo, config, currency, notifier, limits, log: log.child('watchlist') });
+  const journal = createJournal({ repo: createJournalRepo(db), portfolioRepo, candlesRepo, signalsRepo });
+  const weekly = createWeekly({ repo: createWeeklyRepo(db), marketRepo, outcomesRepo, learningRepo, pulseRepo, limits, journal, config, notifier, timezone: env.TZ });
+  const scam = createScamCheck({ repo: createScamRepo(db), sources, coins: config.coins.coins, log: log.child('scamcheck') });
+  const alerts = createAlerts({ notifier, signalsRepo: shown, runsRepo, config, monitor, timezone: env.TZ, learningRepo, portfolio, paper, limits, currency });
   const nova = createNova({
     // Na een volledige ronde: eerst de signaalmeldingen, dan je eigen posities met de nieuwe signalen.
     onRound: async (res) => {
@@ -160,6 +172,7 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
         log.error('Nepgeld bijwerken mislukt', { err });
       }
       await alerts.announceRound(res.runId).catch((err) => log.error('Signaalmeldingen mislukt', { err }));
+      await watch.run().catch(() => {}); // fout staat al in de log
       await portfolio.check();
     },
     agents,
@@ -180,10 +193,13 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     defaultTimeoutMs: env.AGENT_TIMEOUT_MS,
     maxWeight: config.scoring.maxAgentWeight,
   });
-  const explainer = createExplainer({ config, signalsRepo: shown, marketRepo, pulseRepo, runsRepo, candlesRepo, outcomesRepo });
+  const explainer = createExplainer({ config, signalsRepo: shown, marketRepo, pulseRepo, runsRepo, candlesRepo, outcomesRepo, currency });
   const chatRepo = createChatRepo(db);
   const chat = createChat({
     portfolio,
+    watch,
+    scam,
+    currency,
     limits,
     coins: config.coins.coins,
     ollama,
@@ -191,7 +207,7 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     chatRepo,
     log: log.child('chat'),
     timeoutMs: env.AI_TASK_TIMEOUT_MS,
-    context: createChatContext({ config, signalsRepo: shown, limits, reportsRepo, marketRepo, runsRepo, candlesRepo, outcomesRepo, nova, reporter, learningRepo, explainer, portfolio }),
+    context: createChatContext({ config, signalsRepo: shown, limits, reportsRepo, marketRepo, runsRepo, candlesRepo, outcomesRepo, nova, reporter, learningRepo, explainer, portfolio, currency }),
   });
 
   return {
@@ -241,5 +257,10 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     shownSignals: shown,
     paper,
     push,
+    currency,
+    watch,
+    journal,
+    weekly,
+    scam,
   };
 }

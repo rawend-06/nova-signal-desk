@@ -37,6 +37,7 @@ const schema = z.object({
 
   ANALYSIS_CRON: z.string().min(1).default('0 * * * *'),
   DAILY_SUMMARY_CRON: z.string().min(1).default('0 8 * * *'),
+  WEEKLY_REPORT_CRON: z.string().min(1).default('0 19 * * 0'), // weekrapport: zondag 19u
   LEARNING_CRON: z.string().min(1).default('0 3 * * *'), // nachtelijke leer-job (fase 8)
   // Back-ups: map voor de dagelijkse snapshots (leeg = DATA_DIR/backups) en wanneer.
   BACKUP_DIR: z.string().default(''),

@@ -27,6 +27,7 @@ export function sortTransactions(list) {
 export function buildPositions(transactions) {
   const positions = new Map();
   const errors = [];
+  const sales = []; // per verkoop het gerealiseerde resultaat (voor het belastingoverzicht)
   for (const t of sortTransactions(transactions)) {
     const p = positions.get(t.coin) ?? { coin: t.coin, quantity: 0, costEur: 0, costUsd: 0, realizedEur: 0, buys: 0, since: null, fxEstimated: false };
     positions.set(t.coin, p);
@@ -45,7 +46,9 @@ export function buildPositions(transactions) {
       }
       const share = Math.min(1, t.quantity / p.quantity);
       const proceeds = inBoth(t.quantity * t.price - (t.fee ?? 0), t);
-      p.realizedEur = add(p.realizedEur, proceeds.eur == null || p.costEur == null ? null : proceeds.eur - p.costEur * share);
+      const realized = proceeds.eur == null || p.costEur == null ? null : proceeds.eur - p.costEur * share;
+      sales.push({ id: t.id, coin: t.coin, date: t.date, proceedsEur: proceeds.eur, costEur: p.costEur == null ? null : p.costEur * share, realizedEur: realized });
+      p.realizedEur = add(p.realizedEur, realized);
       p.quantity -= t.quantity;
       p.costEur = p.costEur == null ? null : p.costEur * (1 - share);
       p.costUsd = p.costUsd == null ? null : p.costUsd * (1 - share);
@@ -56,5 +59,5 @@ export function buildPositions(transactions) {
     p.avgPriceEur = p.quantity > 0 && p.costEur != null ? p.costEur / p.quantity : null;
     p.avgPriceUsd = p.quantity > 0 && p.costUsd != null ? p.costUsd / p.quantity : null;
   }
-  return { positions, errors };
+  return { positions, errors, sales };
 }

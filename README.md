@@ -462,6 +462,53 @@ Hiervoor moet de app via **https** bereikbaar zijn (Caddy regelt dat).
 - **Offline:** zonder verbinding toont het Dashboard de laatst geladen gegevens, met datum en tijd. De andere pagina's
   hebben een verbinding nodig. Uitloggen wist die bewaarde gegevens.
 
+## Watchlist en prijsalarmen
+
+**Dashboard → 👀 Watchlist:** munten volgen die je niet hebt. Alarmen: koers boven of onder een prijs (euro of dollar),
+een verandering in %, of een wissel van het advies. Ze komen via Telegram en/of pushmelding. Instellen kan ook in de chat
+("Stuur me een bericht als ETH onder 2200 zakt"); zonder valuta is dat in euro, en je moet het eerst bevestigen.
+
+- Een prijsalarm gaat één keer af; daarna kun je het weer aanzetten.
+- Controle om de 15 minuten en na elke ronde, ook op uitschieters volgens de uurcandles. Het is dus geen order bij een
+  exchange en het bericht komt niet op de seconde.
+- Alleen munten uit `config/coins.yaml`.
+
+## Scam-check
+
+**Dashboard → 🔍 Scam-check** (en in de chat bij een contractadres, een meme coin of een vraag naar oplichting):
+honeypot, koop- en verkooptaks, vergrendelde/verbrande liquiditeit, aandeel van de 10 grootste wallets, mint- en
+blokkeerrechten, leeftijd en grootte van de liquiditeit. Bronnen: GoPlus Security, DexScreener en GeckoTerminal (gratis,
+zonder sleutel); het officiële contract van een gevolgde munt komt van CoinGecko.
+
+- De uitslag is een risicoscore van 0 tot 100 met uitleg per punt. Er staat nooit "veilig": een controle die niet lukt,
+  staat op "onbekend".
+- Zoek je op naam, let dan op namaakversies: vergelijk het contractadres met de officiële bron van het project.
+- Munten met een eigen blockchain (BTC, DOGE, …) hebben geen token-contract.
+
+## Calculator, dagboek en belastingoverzicht
+
+Alle drie onder **Mijn crypto**.
+
+- **🧮 Calculator:** budget + maximaal verlies per trade (%) + stop-afstand → het maximale bedrag voor één munt. De stop
+  komt uit het signaal of vul je zelf in; bij hoger risico wordt het bedrag kleiner, en er gelden grenzen per munt en voor
+  meme coins. Je krijgt een waarschuwing als je portfolio te eenzijdig is. Instellingen: `config/scoring.yaml` → `sizing`.
+- **📓 Dagboek:** noteer bij elke aankoop of verkoop waarom. Na 7 en 30 dagen volgt een terugblik, en vanaf 5 transacties
+  zoekt de app patronen (bijvoorbeeld vaak kopen na een grote stijging). Vaste regels, geen AI.
+- **🧾 Belasting:** alle transacties met datum, aantal, prijs in euro en gerealiseerd resultaat per jaar, als CSV of PDF.
+  Methode: gemiddelde aankoopprijs inclusief kosten. **Een hulpmiddel, geen fiscaal advies.**
+
+## Euro of dollar
+
+Standaard staat alles in euro, omgerekend met de ECB-koers. Met de knop **€ / $** bovenaan wissel je. Koersen, grafieken
+en niveaus worden met de koers van nu omgerekend (ook oude punten in een grafiek). Zonder wisselkoers toont de app dollar.
+Het belastingoverzicht en de nepgeld- en verliesbedragen worden altijd in euro berekend.
+
+## Weekrapport
+
+Zondag om 19u (`WEEKLY_REPORT_CRON`) krijg je een melding met de markt van de week, je portfolio, hoe juist de signalen
+waren, wat de agent leerde en welke events eraan komen. De pagina staat onder **Dashboard → 🗓️ Weekrapport**. Events komen
+uit het verzamelde nieuws; een Fed- of CPI-datum die niet in de bronnen stond, ontbreekt.
+
 ## Meldingen via Telegram en bewaking
 
 De app kan je een Telegram-bericht sturen bij: een **nieuw sterk signaal** (KOPEN OVERWEGEN dat het vorige keer niet was),
@@ -589,6 +636,9 @@ src/
   agents/                         plug-in agents (+ _template.js)
   notify/                         Telegram, Web Push (push.js, webpush.js), dedup (notifier.js), signaal- en dagmeldingen (alerts.js)
   paper/                          nepgeld-modus
+  watch/, scam/, sizing/          watchlist en alarmen, scam-check, positiegrootte
+  journal/, tax/, weekly/         trading-dagboek, belastingoverzicht (CSV/PDF), weekrapport
+  money/                          weergave in euro of dollar
   guard/                          verlieslimiet (limits.js) en de gepauzeerde weergave van signalen
   accuracy/, backtest/            uitkomsten meten, trefkans vs. toeval, backtest-engine
   scoring/                        signaal-engine (engine.js), niveaus (tradeLevels.js), basisscore (aggregate.js)

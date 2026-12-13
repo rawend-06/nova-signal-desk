@@ -26,12 +26,14 @@ const signedEur = (v) => (v == null ? '€ —' : `${v > 0 ? '+' : v < 0 ? '−'
 const signedPct = (v) => (v == null ? '—' : `${v > 0 ? '+' : ''}${nlNum(v, 1)}%`);
 export const qty = (v) => Number(v).toLocaleString('nl-BE', { maximumFractionDigits: 8 });
 
-export function createPortfolio({ repo, limits = null, shown = null, candlesRepo, marketRepo, signalsRepo, runsRepo, pulseRepo, sources, config, notifier, log, timezone = 'Europe/Brussels' }) {
+export function createPortfolio({ repo, limits = null, shown = null, candlesRepo, marketRepo, signalsRepo, runsRepo, pulseRepo, sources, config, notifier, log, currency = null, timezone = 'Europe/Brussels' }) {
   const cfg = config.scoring.portfolio;
   const coins = config.coins.coins;
   const bySymbol = new Map(coins.map((c) => [c.symbol, c]));
   const matcher = createTickerMatcher(coins);
   const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' });
+  // Koersen en niveaus in de weergavevaluta (standaard euro).
+  const fmt = (usd) => (currency ? currency.view().price(usd) : `${money(usd)} USD`);
   const today = (now = Date.now()) => dayFmt.format(now);
 
   // ── Koersen ──
@@ -69,6 +71,7 @@ export function createPortfolio({ repo, limits = null, shown = null, candlesRepo
       limits: limitsUsd(settings, rate),
       cfg,
       now,
+      fmt,
     });
     return { result, price, rate, settings, candles1h };
   }
@@ -83,7 +86,7 @@ export function createPortfolio({ repo, limits = null, shown = null, candlesRepo
       ...reasons.filter((r) => r.level !== 'info').slice(0, 5).map((r) => `• ${r.text}`),
       '',
       'Wat je kunt doen (jij kiest):',
-      ...positionOptions({ pnlPct: p.pnlPct, suggestedStop, hasStop }).map((o) => `• ${o.title}\n   + ${o.pro}\n   − ${o.con}`),
+      ...positionOptions({ pnlPct: p.pnlPct, suggestedStop, hasStop, fmt }).map((o) => `• ${o.title}\n   + ${o.pro}\n   − ${o.con}`),
       '',
       FOOTER,
     ];
@@ -123,7 +126,7 @@ export function createPortfolio({ repo, limits = null, shown = null, candlesRepo
       const own = stop ? settings.stop : settings.target;
       const text = [
         stop ? `🛑 ${coin}: je stop-loss is bereikt` : `🎯 ${coin}: je doelprijs is bereikt`,
-        `Ingesteld: ${money(own)} ${settings.currency}. ${stop ? 'Laagste' : 'Hoogste'} koers sinds het instellen: ${money(h.extreme)} USD, nu ${money(price.usd)} USD.`,
+        `Ingesteld: ${money(own)} ${settings.currency}. ${stop ? 'Laagste' : 'Hoogste'} koers sinds het instellen: ${fmt(h.extreme)}, nu ${fmt(price.usd)}.`,
         `Jouw positie: ${qty(p.quantity)} ${coin}${p.valueEur != null ? ` · waarde ${eur(p.valueEur)} · ${signedPct(p.pnlPct)}` : ''}`,
         '',
         'Deze app verkoopt niets: wat je doet, beslis je zelf.',
@@ -327,7 +330,7 @@ export function createPortfolio({ repo, limits = null, shown = null, candlesRepo
       signal: s && { advice: s.advice, score: s.score, confidence: s.confidence, confidenceLevel: confidenceLevel(s.confidence, config.scoring.confidenceLevels), ts: s.ts },
       status: status && { status: status.status, since: status.since, checkedAt: status.checkedAt, reasons: status.reasons, pendingStatus: status.pendingStatus },
       missing,
-      options: attention ? positionOptions({ pnlPct: p.pnlPct, suggestedStop, hasStop: settings?.stop != null }) : [],
+      options: attention ? positionOptions({ pnlPct: p.pnlPct, suggestedStop, hasStop: settings?.stop != null, fmt }) : [],
       settings,
       suggestedStop,
     };

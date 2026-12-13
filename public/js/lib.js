@@ -83,6 +83,38 @@ export const fmtPrice = (p) => {
   if (p >= 1) return p.toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return p.toLocaleString('nl-BE', { maximumSignificantDigits: 3 });
 };
+// ── Weergavevaluta (standaard euro) ──
+// Koersen komen in dollar van de server; bedragen van je portfolio in euro. Hier worden ze omgerekend.
+const CURRENCY_KEY = 'nova.currency';
+let currency = { code: 'USD', rate: null };
+try {
+  currency = { ...currency, ...JSON.parse(localStorage.getItem(CURRENCY_KEY) ?? '{}') };
+} catch {
+  /* geen opslag */
+}
+export function setCurrency(next) {
+  currency = { code: next.code === 'EUR' && next.eurPerUsd > 0 ? 'EUR' : 'USD', rate: next.eurPerUsd ?? null };
+  try {
+    localStorage.setItem(CURRENCY_KEY, JSON.stringify(currency));
+  } catch {
+    /* geen opslag */
+  }
+}
+export const priceUnit = () => currency.code;
+export const priceSymbol = () => (currency.code === 'EUR' ? '€' : '$');
+/** Een dollarkoers in de gekozen valuta (getal). */
+export const convertUsd = (v) => (v == null || currency.code === 'USD' ? v : v * currency.rate);
+/** Een dollarkoers in de gekozen valuta, als tekst zonder eenheid. */
+export const fmtUsd = (v) => fmtPrice(convertUsd(v));
+/** Een eurobedrag in de gekozen valuta, met teken. */
+export function fmtMoney(eurValue) {
+  const usd = currency.code === 'USD' && currency.rate > 0;
+  const symbol = usd ? '$' : '€';
+  if (eurValue == null) return `${symbol} —`;
+  const v = usd ? eurValue / currency.rate : eurValue;
+  return `${symbol} ${v.toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
 export const fmtPct = (v) =>
   v == null ? '—' : `${v > 0 ? '+' : ''}${v.toLocaleString('nl-BE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 export const tone = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');

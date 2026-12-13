@@ -13,14 +13,17 @@ const price = (p) => (p == null ? '—' : p >= 100 ? Math.round(p).toLocaleStrin
 /** Datum in de tijdzone van de app (voor de dagsleutel van de samenvatting). */
 export const dayKey = (ts, timeZone) => new Intl.DateTimeFormat('sv-SE', { timeZone }).format(ts);
 
-export function signalMessage(s, levels, { paperMode = false } = {}) {
+export function signalMessage(s, levels, { paperMode = false, view = null } = {}) {
   const L = s.levels;
+  // Niveaus in euro als dat de weergavevaluta is.
+  const euro = view?.code === 'EUR';
+  const level = euro ? view.num : price;
   const lines = [
     `🟢 ${s.coin}: KOPEN OVERWEGEN`,
     `Score ${signed(s.score)} · betrouwbaarheid ${confidenceLevel(s.confidence, levels)} (${pct(s.confidence)}) · risico ${riskWord(s.risk)}`,
   ];
   if (L) {
-    lines.push(`Instapzone ${price(L.entry?.[0])}–${price(L.entry?.[1])} · stop ${price(L.stop)} · doel ${(L.targets ?? []).map(price).join(' / ')} (USD)`);
+    lines.push(`Instapzone ${level(L.entry?.[0])}–${level(L.entry?.[1])} · stop ${level(L.stop)} · doel ${(L.targets ?? []).map((t) => level(t)).join(' / ')} (${euro ? 'EUR' : 'USD'})`);
   }
   if (s.pros?.length) lines.push(`Voor: ${s.pros.slice(0, 2).join('; ')}`);
   if (s.cons?.length) lines.push(`Tegen: ${s.cons.slice(0, 2).join('; ')}`);
@@ -30,7 +33,7 @@ export function signalMessage(s, levels, { paperMode = false } = {}) {
   return lines.join('\n');
 }
 
-export function createAlerts({ notifier, signalsRepo, runsRepo, config, monitor = null, timezone = 'Europe/Brussels', learningRepo = null, portfolio = null, paper = null, limits = null }) {
+export function createAlerts({ notifier, signalsRepo, runsRepo, config, monitor = null, timezone = 'Europe/Brussels', learningRepo = null, portfolio = null, paper = null, limits = null, currency = null }) {
   const levels = config.scoring.confidenceLevels;
 
   /** Na een volledige ronde: nieuwe sterke signalen en pump & dump-waarschuwingen. */
@@ -41,7 +44,7 @@ export function createAlerts({ notifier, signalsRepo, runsRepo, config, monitor 
       if (s.advice !== ADVICE.BUY) continue;
       // "Nieuw": het vorige signaal van deze munt was geen KOPEN OVERWEGEN.
       if (signalsRepo.previous(s.coin, runId)?.advice === ADVICE.BUY) continue;
-      const r = await notifier.notify({ kind: 'signal', key: `signal:${s.coin}`, text: signalMessage(s, levels, { paperMode: paper?.mode() === 'nepgeld' }), cooldownMs: 12 * HOUR });
+      const r = await notifier.notify({ kind: 'signal', key: `signal:${s.coin}`, text: signalMessage(s, levels, { paperMode: paper?.mode() === 'nepgeld', view: currency?.view() }), cooldownMs: 12 * HOUR });
       if (r === 'sent' || r === 'skipped') out.signals++;
     }
     const pulse = runsRepo.agentRunsFor(runId).find((a) => a.agent === 'pulse' && a.status === 'ok');

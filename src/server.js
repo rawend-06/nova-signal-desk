@@ -53,6 +53,10 @@ async function main() {
   scheduler.add('portfolio.bewaking', '3,18,33,48 * * * *', () => ctx.portfolio.check());
   // Nepgeld-portfolio: stops en signalen volgen.
   scheduler.add('nepgeld.volgen', '4,19,34,49 * * * *', () => ctx.paper.run());
+  // Watchlist: prijsalarmen en signaalwissels (net na Radar).
+  scheduler.add('watchlist.alarmen', '5,20,35,50 * * * *', () => ctx.watch.run());
+  scheduler.add('dagboek.terugblik', '40 6 * * *', () => ctx.journal.run());
+  scheduler.add('rapport.wekelijks', env.WEEKLY_REPORT_CRON, () => ctx.weekly.run());
   scheduler.add('leren.nachtelijk', env.LEARNING_CRON, () => ctx.learning.run({ trigger: 'planning' }));
   scheduler.add('onderhoud.opschonen', '17 * * * *', () => {
     const sessions = ctx.sessionsRepo.purgeExpired();

@@ -147,6 +147,19 @@ const scoringFileSchema = z
         minTrades: z.number().int().min(1).default(20),
       })
       .prefault({}),
+    sizing: z
+      .object({
+        // Positiegrootte-calculator en concentratiewaarschuwingen (fase 11).
+        defaultRiskPct: pos(1),
+        costPct: z.number().min(0).max(10).default(0.5),
+        maxCoinPct: z.number().min(1).max(100).default(25),
+        maxMemePct: z.number().min(0).max(100).default(5),
+        mediumRiskFactor: z.number().min(0.05).max(1).default(0.75),
+        highRiskFactor: z.number().min(0.05).max(1).default(0.5),
+        warnCoinPct: z.number().min(1).max(100).default(40),
+        warnMemePct: z.number().min(0).max(100).default(20),
+      })
+      .prefault({}),
     limits: z
       .object({
         rapidTrades: z.number().int().min(2).default(4),

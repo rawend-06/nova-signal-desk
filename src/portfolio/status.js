@@ -60,7 +60,7 @@ function badNews(coin, posts, mentionsCoin) {
  * @param {number} p.now
  * @returns {{ status: 'groen'|'oranje'|'rood'|'onbekend', reasons: {level:'rood'|'oranje'|'info', code:string, text:string}[], suggestedStop: number|null, missing: string[] }}
  */
-export function assessPosition({ coin, price, candles1d, candles1h = [], signals = [], pulse = null, pumpFlag = false, posts = [], mentionsCoin, events = [], limits = null, cfg, now }) {
+export function assessPosition({ coin, price, candles1d, candles1h = [], signals = [], pulse = null, pumpFlag = false, posts = [], mentionsCoin, events = [], limits = null, cfg, now, fmt = (v) => `${money(v)} USD` }) {
   const reasons = [];
   const missing = [];
   const red = (code, text) => reasons.push({ level: 'rood', code, text });
@@ -80,26 +80,26 @@ export function assessPosition({ coin, price, candles1d, candles1h = [], signals
 
   // ── Eigen stop en doel ──
   if (price != null && limits?.stop != null) {
-    if (price <= limits.stop) red('stop', `Je stop-loss (${money(limits.stop)} USD) is bereikt: de koers is ${money(price)} USD.`);
-    else if (price <= limits.stop * (1 + cfg.stopNearPct / 100)) orange('stop_dichtbij', `De koers (${money(price)} USD) zit vlak boven je stop-loss (${money(limits.stop)} USD).`);
+    if (price <= limits.stop) red('stop', `Je stop-loss (${fmt(limits.stop)}) is bereikt: de koers is ${fmt(price)}.`);
+    else if (price <= limits.stop * (1 + cfg.stopNearPct / 100)) orange('stop_dichtbij', `De koers (${fmt(price)}) zit vlak boven je stop-loss (${fmt(limits.stop)}).`);
   }
-  if (price != null && limits?.target != null && price >= limits.target) info('doel', `Je doelprijs (${money(limits.target)} USD) is bereikt: de koers is ${money(price)} USD.`);
+  if (price != null && limits?.target != null && price >= limits.target) info('doel', `Je doelprijs (${fmt(limits.target)}) is bereikt: de koers is ${fmt(price)}.`);
 
   let suggestedStop = null;
   if (a) {
     const dayClose = a.price;
-    const closeText = `De dag sloot op ${money(dayClose)} USD`;
+    const closeText = `De dag sloot op ${fmt(dayClose)}`;
 
     // ── Steun ──
     const before = closed.slice(0, -cfg.supportLookbackDays);
     const old = strongSupport(before);
     const broken = old && dayClose < old.price * (1 - cfg.supportBreakPct / 100);
-    if (broken) red('steun_gebroken', `${closeText}, onder een belangrijke steun rond ${money(old.price)} USD (${old.touches}× getest).`);
+    if (broken) red('steun_gebroken', `${closeText}, onder een belangrijke steun rond ${fmt(old.price)} (${old.touches}× getest).`);
     else if (old && price != null && price < old.price * (1 - cfg.supportBreakPct / 100))
-      orange('steun_dreigt', `De koers (${money(price)} USD) zakt onder de steun rond ${money(old.price)} USD, maar de dag is nog niet gesloten.`);
+      orange('steun_dreigt', `De koers (${fmt(price)}) zakt onder de steun rond ${fmt(old.price)}, maar de dag is nog niet gesloten.`);
     const near = strongSupport(closed);
     if (!broken && near && price != null && a.indicators.atr > 0 && price >= near.price && price - near.price <= a.indicators.atr)
-      orange('steun_dichtbij', `Een belangrijke steun rond ${money(near.price)} USD komt dichtbij (koers ${money(price)} USD).`);
+      orange('steun_dichtbij', `Een belangrijke steun rond ${fmt(near.price)} komt dichtbij (koers ${fmt(price)}).`);
     const support = a.levels.support[0];
     if (support && a.indicators.atr > 0) {
       const level = support.price - 0.5 * a.indicators.atr;
@@ -111,7 +111,7 @@ export function assessPosition({ coin, price, candles1d, candles1h = [], signals
     const usable = signals.filter((s) => s.advice !== 'VERMIJDEN' && s.levels?.invalidationBelow > 0 && s.ts <= closed.at(-1).time);
     const reference = usable.find((s) => s.ts <= end - cfg.supportLookbackDays * DAY) ?? usable.at(-1);
     if (reference && dayClose < reference.levels.invalidationBelow)
-      red('invalidatie', `${closeText}, onder het invalidatieniveau ${money(reference.levels.invalidationBelow)} USD van het signaal van ${dateNl(reference.ts)}.`);
+      red('invalidatie', `${closeText}, onder het invalidatieniveau ${fmt(reference.levels.invalidationBelow)} van het signaal van ${dateNl(reference.ts)}.`);
 
     // ── Trend (EMA200 op de dagkaart) ──
     const closes = closed.map((c) => c.close);
@@ -120,8 +120,8 @@ export function assessPosition({ coin, price, candles1d, candles1h = [], signals
     if (ema200[i] != null && closes[i] < ema200[i]) {
       let wasAbove = false;
       for (let j = i - 1; j >= Math.max(0, i - cfg.trendBreakDays); j--) if (ema200[j] != null && closes[j] >= ema200[j]) wasAbove = true;
-      if (wasAbove) red('trendbreuk', `Trendbreuk: de koers is in de laatste ${cfg.trendBreakDays} dagen onder EMA200 (${money(ema200[i])} USD, dagkaart) gezakt.`);
-      else orange('onder_ema200', `De koers staat al langer onder EMA200 (${money(ema200[i])} USD): de lange trend is omlaag.`);
+      if (wasAbove) red('trendbreuk', `Trendbreuk: de koers is in de laatste ${cfg.trendBreakDays} dagen onder EMA200 (${fmt(ema200[i])}, dagkaart) gezakt.`);
+      else orange('onder_ema200', `De koers staat al langer onder EMA200 (${fmt(ema200[i])}): de lange trend is omlaag.`);
     }
 
     // ── Momentum ──

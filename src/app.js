@@ -23,6 +23,7 @@ import { createPortfolioRouter } from './routes/portfolio.js';
 import { createSecurityRouter } from './routes/security.js';
 import { createPaperRouter, createLimitsRouter, createGuardRouter } from './routes/protection.js';
 import { createPushRouter } from './routes/push.js';
+import { createScamRouter, createSizingRouter, createWatchRouter, createJournalRouter, createTaxRouter, createWeeklyRouter } from './routes/extras.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -115,6 +116,12 @@ export function createApp(ctx) {
   api.use('/limits', createLimitsRouter(ctx));
   api.use('/guard', createGuardRouter(ctx));
   api.use('/push', createPushRouter({ ...ctx, log: log.child('push') }));
+  api.use('/scam', createScamRouter(ctx));
+  api.use('/sizing', createSizingRouter(ctx));
+  api.use('/watch', createWatchRouter(ctx));
+  api.use('/journal', createJournalRouter(ctx));
+  api.use('/tax', createTaxRouter(ctx));
+  api.use('/weekly', createWeeklyRouter(ctx));
   api.use((req, res) => res.status(404).json({ error: 'Niet gevonden.' }));
   app.use('/api', api);
 

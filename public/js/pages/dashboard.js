@@ -3,8 +3,27 @@ import { api, html, fmtAgo, fmtDateTime, fmtDuration, StatusBadge } from '../lib
 import { ReportCard } from '../components/signals.js';
 import { OverviewTable } from '../components/overview.js';
 import { isOffline, loadSnapshot, saveSnapshot } from '../offline.js';
+import { Tabs } from '../components/tabs.js';
+import { WatchlistView } from './watchlist.js';
+import { ScanView } from './scan.js';
+import { WeeklyView } from './weekly.js';
 
-export function DashboardPage() {
+const TABS = [
+  { key: null, label: 'Overzicht' },
+  { key: 'watchlist', label: '👀 Watchlist', page: WatchlistView },
+  { key: 'scan', label: '🔍 Scam-check', page: ScanView },
+  { key: 'weekrapport', label: '🗓️ Weekrapport', page: WeeklyView },
+];
+
+/** Tabbladen op het Dashboard; het overzicht is de standaard (en werkt ook offline). */
+export function DashboardPage({ param }) {
+  const tab = TABS.find((t) => t.key === param) ?? TABS[0];
+  const tabs = html`<${Tabs} label="Onderdelen van het Dashboard" base="#/dashboard" tabs=${TABS} active=${tab.key} />`;
+  if (!tab.page) return html`<${Overview} tabs=${tabs} />`;
+  return html`<section class="page-head"><h1>Dashboard</h1></section>${tabs}<${tab.page} />`;
+}
+
+function Overview({ tabs }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -84,6 +103,7 @@ export function DashboardPage() {
         ${refreshing ? 'Bezig met analyseren…' : '↻ Nu vernieuwen'}
       </button>
     </section>
+    ${tabs}
     ${error && html`<p class="error">${error}</p>`}
     ${offlineSince &&
     html`<p class="notice warn" role="status">📴 Geen verbinding. Dit zijn de gegevens van ${fmtDateTime(offlineSince)} (${fmtAgo(offlineSince)}).

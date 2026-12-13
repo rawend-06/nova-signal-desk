@@ -28,7 +28,7 @@ export function toPayload(text, kind) {
     title: title.slice(0, 120),
     body: rest.join('\n').trim().slice(0, 900),
     tag: kind,
-    url: kind?.startsWith('position') || kind === 'loss_limit' ? '/#/portfolio' : '/#/dashboard',
+    url: kind?.startsWith('position') || kind === 'loss_limit' ? '/#/portfolio' : kind === 'weekly' ? '/#/dashboard/weekrapport' : kind?.startsWith('watch') ? '/#/dashboard/watchlist' : '/#/dashboard',
   };
 }
 

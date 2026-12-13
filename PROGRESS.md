@@ -3,9 +3,9 @@
 > Lees dit bestand eerst bij elke nieuwe sessie. Volledige opdracht: `NOVA_PROMPT_NIEUW.md`.
 
 ## Status
-- **Fase 0 t/m 10 en fase B (back-ups) zijn klaar**, en **fase 14** (nepgeld-modus, verlieslimiet, PWA + Web Push, 2026-12-13; hartslag-bewaking 2026-11-30). De sectie "Beveiliging" is afgewerkt (2026-11-30); de twee open punten (back-up zonder herbevestiging, onversleutelde 2FA-sleutel) zijn gedicht (2026-12-13). Volgende: fase 11 (wacht op go). Committen pas als de gebruiker het zegt.
+- **Fase 0 t/m 11, fase 14 en fase B (back-ups) zijn klaar** (fase 11: 2026-12-13; hartslag-bewaking 2026-11-30). De sectie "Beveiliging" is afgewerkt (2026-11-30); de twee open punten zijn gedicht (2026-12-13). Volgende: fase 12 (wacht op go). Committen pas als de gebruiker het zegt.
 - **Deploy (2026-11-30):** de app is van de server gehaald en komt er pas weer op als alles klaar is. Controles op de server (Docker, Litestream, Ollama, Telegram) wachten dus tot dan; bij die nieuwe installatie de README volgen (incl. rechten op de snapshotmap).
-- Tests: `npm test` → 315/315 groen (nepgeld, verlieslimiet, push, o.a. beveiliging/2FA, Mijn crypto, Waarom-uitleg, zelflerend systeem, back-ups, retentie, herstel, Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`, uitkomsten, trefkans vs. toeval, checker, backtest, overzicht, muntdetail + grafiekdata, agent-paneel, chat, Telegram, meldingen, bewaking).
+- Tests: `npm test` → 327/327 groen (fase 11, nepgeld, verlieslimiet, push, o.a. beveiliging/2FA, Mijn crypto, Waarom-uitleg, zelflerend systeem, back-ups, retentie, herstel, Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`, uitkomsten, trefkans vs. toeval, checker, backtest, overzicht, muntdetail + grafiekdata, agent-paneel, chat, Telegram, meldingen, bewaking).
 
 ## Afgerond
 - [x] Voorstel structuur, database-schema en faseplan (akkoord gekregen).
@@ -137,10 +137,25 @@
   - API `/api/paper`, `/api/limits`, `/api/guard`, `/api/push` (met CSRF en validatie)
   - In de browser getest met wegwerpdata: nepgeld kopen, limiet instellen en bereiken, pauzebalk op Dashboard en muntpagina, pushkaart, offline herladen, 375 px zonder horizontaal scrollen; service worker registreert en activeert
 
+- [x] **Fase 11 — Extra functies** (2026-12-13)
+  - Migratie `013_extras.sql` (`scam_checks`, `watchlist`, `price_alerts`, `journal_reviews`, `weekly_reports`), geen nieuwe dependencies
+  - **Scam-check** (`sources/scam.js`, `scam/`): GoPlus + DexScreener + GeckoTerminal, contract van gevolgde munten via CoinGecko (hoofdblockchain eerst), 7 controles met risicoscore, nooit "veilig"; ook in de chat. **Live getest** met PEPE (Ethereum), BONK (Solana) en zoeken
+  - **Calculator** (`sizing/`, `scoring.yaml` → `sizing`), **watchlist** met alarmen (`watch/`, ook via de chat met bevestiging; taak `watchlist.alarmen` en na elke ronde)
+  - **Dagboek** (`journal/`, terugblik na 7/30 dagen, patronen), **euro/dollar** (`money/currency.js`, knop bovenaan), **belasting** (`tax/`, CSV + zelf geschreven PDF), **weekrapport** (`weekly/`, zondag 19u + pagina)
+  - In de browser getest met nepdata: watchlist, scam-check (live), weekrapport, dagboek, belasting, calculator, alarm via de chat, wisselen €/$, muntpagina, 375 px zonder horizontaal scrollen. Voorbeeld-PDF bekeken
+
 ## Nog te doen
-- [ ] Fase 11 t/m 13
+- [ ] Fase 12 en 13
 
 ## Openstaand / niet geverifieerd
+- **Fase 11 — wat niet geverifieerd is en beperkingen:**
+  - Scam-check live getest op Ethereum en Solana met grote bekende tokens; **niet** met een echte honeypot, een gloednieuw token of de andere blockchains. De drempels en gewichten in `scam/analyze.js` zijn een eerste inschatting
+  - Liquiditeit: alleen wat GoPlus over de LP-houders weet; Uniswap v3/v4-posities worden daarmee niet beoordeeld
+  - Telegram-meldingen voor alarmen en weekrapport niet tegen de echte API getest; `watch_*` en `weekly` alleen met tests
+  - Weekrapport: niet met echte 7-daagse data in de browser bekeken (de demo had die niet); events alleen als ze met datum in het nieuws stonden
+  - Euro-weergave van koersen en grafieken gebruikt de wisselkoers van nu, ook voor oude punten. Teksten die de server al schreef (bv. oude meldingen, AI-rapporten) worden niet omgerekend
+  - Belasting: één methode (gemiddelde aankoopprijs), alleen wat handmatig is ingevoerd; geen staking/airdrops. Niet door een boekhouder nagekeken
+  - Dagboek gebruikt dagslotkoersen, niet de prijs op het uur van de transactie
 - **Fase B — niet geverifieerd of beperkingen:**
   - **Niet in Docker getest** (volume `/backups`, rechten uid 1000, herstart via `restart: unless-stopped`): de herstart is lokaal nagebootst met een lus. Bij een bestaande installatie eerst `chown 1000:1000` op de snapshotmap (README)
   - **Litestream na een herstel niet getest**: de app kan de sidecar niet herstarten; README en melding vragen `docker compose restart litestream`
@@ -390,8 +405,8 @@ export default {
 - Fase 7: `notifications` (dedup), `push_subscriptions`
 - Fase 8: `model_versions` (gewichten, metrics, actief, uitleg NL), `learning_log`, `feedback`, kolom `signals.features_json`
 - Fase 10 (gebouwd): `transactions` (koop/verkoop, munt van invoer + wisselkoers, kosten, notitie), `position_settings` (stop/doel), `position_status`, `position_status_log`
-- Fase 11: `journal_evals`, `watchlist`, `alerts`, `weekly_reports`
-- Fase 12–13: `scam_checks`, `radar_tokens`, `hype_tokens`
+- Fase 11 (gebouwd): `scam_checks`, `watchlist`, `price_alerts`, `journal_reviews`, `weekly_reports`
+- Fase 12–13: `radar_tokens`, `hype_tokens`
 - Beveiliging (gebouwd): extra kolommen op `users` voor TOTP, `recovery_codes`
 - Fase 14: `paper_accounts`, `paper_trades`, `loss_limits`
 

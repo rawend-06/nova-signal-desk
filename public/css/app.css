@@ -301,3 +301,9 @@ select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .guard { margin: 0 0 14px; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(91, 192, 240, 0.4); background: rgba(91, 192, 240, 0.08); font-size: 0.85rem; text-align: center; }
 .guard a { text-decoration: underline; }
 .guard.pause { border-color: rgba(245, 165, 36, 0.5); background: rgba(245, 165, 36, 0.1); }
+
+/* Fase 11 */
+.currency { min-width: 36px; }
+.review { border-top: 1px solid rgba(141, 153, 196, 0.2); }
+.review ul { margin: 0 0 8px; padding-left: 20px; }
+a.btn { display: inline-block; text-decoration: none; }

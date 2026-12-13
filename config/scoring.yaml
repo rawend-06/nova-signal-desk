@@ -146,3 +146,14 @@ paper:
 limits:
   rapidTrades: 4       # zoveel ingevoerde trades ...
   rapidMinutes: 60     # ... binnen zoveel minuten
+
+# Positiegrootte-calculator (fase 11) en waarschuwingen als je portfolio te eenzijdig is.
+sizing:
+  defaultRiskPct: 1      # standaard: hoogstens 1 % van je budget verliezen per trade
+  costPct: 0.5           # kosten en slippage bovenop de stop-afstand
+  maxCoinPct: 25         # nooit meer dan dit % van je budget in één munt
+  maxMemePct: 5          # ... en voor een meme coin niet meer dan dit
+  mediumRiskFactor: 0.75 # kleiner bedrag bij verhoogd risico (0,4–0,7)
+  highRiskFactor: 0.5    # ... en bij hoog of onbekend risico
+  warnCoinPct: 40        # waarschuwing als één munt meer dan dit % van je portfolio is
+  warnMemePct: 20        # waarschuwing als meme coins samen meer dan dit zijn

@@ -8,7 +8,7 @@ import { buildWhy } from './why.js';
 const TIMEFRAMES = ['1d', '4h', '1h'];
 const CANDLES = 300;
 
-export function createExplainer({ config, signalsRepo, marketRepo, pulseRepo, runsRepo, candlesRepo, outcomesRepo }) {
+export function createExplainer({ config, signalsRepo, marketRepo, pulseRepo, runsRepo, candlesRepo, outcomesRepo, currency = null }) {
   const acc = config.scoring.accuracy;
   let cache = { count: -1, byAdvice: new Map() };
 
@@ -49,6 +49,7 @@ export function createExplainer({ config, signalsRepo, marketRepo, pulseRepo, ru
     const pulse = latest('pulse');
     const pulseRun = runsRepo.lastAgentRun('pulse');
     return buildWhy({
+      currency: currency?.view() ?? null,
       symbol,
       analyses,
       candles1d: candles['1d'],

@@ -43,9 +43,11 @@ function Bubble({ m, onConfirm }) {
     ${mine && meta?.image && html`<p class="small muted">📷 met afbeelding</p>`}
     ${meta?.proposal &&
     (meta.confirmed
-      ? html`<p class="small"><a href="#/portfolio">Bekijk in Mijn crypto →</a></p>`
+      ? meta.proposal.alert
+        ? html`<p class="small"><a href="#/dashboard/watchlist">Bekijk de watchlist →</a></p>`
+        : html`<p class="small"><a href="#/portfolio">Bekijk in Mijn crypto →</a></p>`
       : html`<button class="btn btn-primary btn-sm" onClick=${() => onConfirm(m.id)}>Bevestigen</button>`)}
-    ${!mine && meta && meta.source !== 'portfolio' && m.status === 'done' &&
+    ${!mine && meta && meta.source !== 'portfolio' && meta.source !== 'watch' && m.status === 'done' &&
     html`<p class="small muted">
       ${meta.source === 'ai' ? `AI (${meta.model}${meta.durationMs ? `, ${Math.round(meta.durationMs / 1000)} s` : ''})` : 'automatisch uit de gegevens (AI niet bereikbaar)'}
       ${meta.used?.length ? ` · gebruikte gegevens: ${meta.used.join(', ')}` : ''}

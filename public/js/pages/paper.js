@@ -1,6 +1,6 @@
 // Nepgeld-modus (fase 14): de automatische rekening die de signalen volgt, en een oefenrekening voor jezelf.
 import { useEffect, useState } from 'preact/hooks';
-import { api, html, fmtAgo, fmtDateTime, fmtPrice, tone } from '../lib.js';
+import { api, html, fmtAgo, fmtDateTime, fmtUsd, priceSymbol, tone } from '../lib.js';
 import { parseNumber } from '../numbers.js';
 import { eur, signedEur, signedPct } from './portfolio.js';
 
@@ -26,7 +26,7 @@ function Positions({ a, onSell, busy }) {
         <div>
           <strong><a href=${`#/munt/${p.coin}`}>${p.coin}</a> ${eur(p.valueEur)}</strong>
           <span class="small ${tone(p.pnlEur)}">${signedEur(p.pnlEur)} (${signedPct(p.pnlPct)})</span>
-          <span class="muted small">Gekocht ${fmtDateTime(p.openedAt)}${p.stopUsd != null ? ` · stop $ ${fmtPrice(p.stopUsd)}` : ''}${p.priceStale ? ' · koers verouderd' : ''}</span>
+          <span class="muted small">Gekocht ${fmtDateTime(p.openedAt)}${p.stopUsd != null ? ` · stop ${priceSymbol()} ${fmtUsd(p.stopUsd)}` : ''}${p.priceStale ? ' · koers verouderd' : ''}</span>
         </div>
         ${onSell && html`<span class="row-actions">
           <button class="btn btn-sm" disabled=${busy} onClick=${() => onSell(p.coin, 50)}>Verkoop helft</button>
@@ -44,7 +44,7 @@ function Trades({ list }) {
     <ul class="plain small">
       ${list.map(
         (t) => html`<li>
-          <span class="muted">${fmtDateTime(t.ts)}</span> ${t.type === 'buy' ? 'Gekocht' : 'Verkocht'} <strong>${t.coin}</strong> voor ${eur(t.valueEur)} aan $ ${fmtPrice(t.priceUsd)}
+          <span class="muted">${fmtDateTime(t.ts)}</span> ${t.type === 'buy' ? 'Gekocht' : 'Verkocht'} <strong>${t.coin}</strong> voor ${eur(t.valueEur)} aan ${priceSymbol()} ${fmtUsd(t.priceUsd)}
           <span class="muted"> · ${REASON[t.reason] ?? t.reason}</span>${t.pnlEur != null ? html` <span class=${tone(t.pnlEur)}>${signedEur(t.pnlEur)}</span>` : ''}
         </li>`,
       )}

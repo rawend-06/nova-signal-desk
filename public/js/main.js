@@ -1,6 +1,6 @@
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { api, html, setCsrfToken } from './lib.js';
+import { api, html, priceUnit, setCsrfToken, setCurrency } from './lib.js';
 import { Layout } from './components/layout.js';
 import { LoginPage } from './pages/login.js';
 import { DashboardPage } from './pages/dashboard.js';
@@ -33,6 +33,20 @@ const currentRoute = () => {
 function App() {
   const [auth, setAuth] = useState({ state: 'loading' });
   const [route, setRoute] = useState(currentRoute());
+  const [guard, setGuard] = useState(null); // nepgeld-modus, verlieslimiet-pauze en weergavevaluta
+  const signedIn = auth.state === 'in';
+
+  const applyGuard = (state) => {
+    setCurrency(state.currency);
+    setGuard(state);
+  };
+  useEffect(() => {
+    if (!signedIn) return undefined;
+    const load = () => api('/guard').then(applyGuard).catch(() => {});
+    load();
+    window.addEventListener('nova:guard', load);
+    return () => window.removeEventListener('nova:guard', load);
+  }, [signedIn, route.name, route.param]);
 
   useEffect(() => {
     const connect = () =>
@@ -92,8 +106,13 @@ function App() {
       setAuth({ state: 'out' });
     }
   };
-  return html`<${Layout} route=${route.name} routes=${ROUTES} user=${auth.user} onLogout=${logout}>
-    <${Page} key=${`${route.name}/${route.param}`} param=${route.param} />
+  const toggleCurrency = async () => {
+    const code = guard?.currency.chosen === 'EUR' ? 'USD' : 'EUR';
+    applyGuard(await api('/guard/currency', { method: 'PUT', body: { code } }));
+  };
+  // De pagina opnieuw opbouwen als de valuta wijzigt, zodat alle bedragen meeveranderen.
+  return html`<${Layout} route=${route.name} routes=${ROUTES} user=${auth.user} onLogout=${logout} guard=${guard} onCurrency=${toggleCurrency}>
+    <${Page} key=${`${route.name}/${route.param}/${priceUnit()}`} param=${route.param} />
   <//>`;
 }
 

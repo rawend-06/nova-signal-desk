@@ -1,12 +1,16 @@
 // "Mijn crypto" (fase 10): je eigen posities (handmatig ingevoerd, geen wallet), winst/verlies in euro,
 // de bewakingsstatus met uitleg en keuzes, stop-loss/doelprijs en alle transacties.
 import { useEffect, useState } from 'preact/hooks';
-import { api, html, fmtAgo, fmtDateTime, fmtPrice, tone } from '../lib.js';
+import { api, html, fmtAgo, fmtDateTime, fmtMoney, fmtPrice, fmtUsd, priceSymbol, priceUnit, tone } from '../lib.js';
 import { AdviceBadge } from '../components/signals.js';
 import { Term } from '../components/term.js';
 import { parseNumber } from '../numbers.js';
 import { LossLimits } from '../components/limits.js';
 import { PaperView } from './paper.js';
+import { JournalView } from './journal.js';
+import { CalculatorView } from './calculator.js';
+import { TaxView } from './tax.js';
+import { Tabs } from '../components/tabs.js';
 
 export const STATUS = {
   groen: { icon: '🟢', label: 'Gezond', cls: 'badge-good' },
@@ -16,7 +20,13 @@ export const STATUS = {
 };
 const LEVEL_ICON = { rood: '🔴', oranje: '🟠', info: 'ℹ️' };
 
-export const eur = (v) => (v == null ? '€ —' : `€ ${v.toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+export const eur = fmtMoney; // eurobedrag in de gekozen valuta
+
+/** Prijs in de gekozen valuta, met de andere erachter. */
+function both(inEur, inUsd) {
+  const [a, b] = priceUnit() === 'EUR' ? [['€', inEur], ['$', inUsd]] : [['$', inUsd], ['€', inEur]];
+  return html`${a[1] == null ? '—' : `${a[0]} ${fmtPrice(a[1])}`}${b[1] != null ? html` <span class="muted">(${b[0]} ${fmtPrice(b[1])})</span>` : ''}`;
+}
 export const signedEur = (v) => (v == null ? '€ —' : `${v > 0.004 ? '+' : v < -0.004 ? '−' : ''}${eur(Math.abs(v))}`);
 export const signedPct = (v) => (v == null ? '—' : `${v > 0 ? '+' : ''}${v.toLocaleString('nl-BE', { maximumFractionDigits: 1 })}%`);
 const qty = (v) => v.toLocaleString('nl-BE', { maximumFractionDigits: 8 });
@@ -141,7 +151,7 @@ function Limits({ p, onSaved }) {
       <button class="btn btn-sm" disabled=${busy}>Bewaren</button>
       <span class="muted small">Je krijgt een melding; de app verkoopt nooit zelf.<${Term} k="stoploss" /></span>
     </div>
-    ${p.suggestedStop != null && html`<p class="muted small">Ter info: net onder de eerstvolgende steun ligt ongeveer $ ${fmtPrice(p.suggestedStop)}.</p>`}
+    ${p.suggestedStop != null && html`<p class="muted small">Ter info: net onder de eerstvolgende steun ligt ongeveer ${priceSymbol()} ${fmtUsd(p.suggestedStop)}.</p>`}
     ${(s?.stopHitAt || s?.targetHitAt) && html`<p class="small warn-text">${s.stopHitAt ? `Stop-loss bereikt (${fmtAgo(s.stopHitAt)}). ` : ''}${s.targetHitAt ? `Doelprijs bereikt (${fmtAgo(s.targetHitAt)}). ` : ''}Pas de prijs aan om opnieuw gewaarschuwd te worden.</p>`}
     ${error && html`<p class="error small" role="alert">${error}</p>`}
   </form>`;
@@ -163,8 +173,8 @@ function Position({ p, onSaved }) {
       <dt>Waarde</dt><dd><strong>${eur(p.valueEur)}</strong></dd>
       <dt>Winst/verlies</dt><dd class=${tone(p.pnlEur)}>${signedEur(p.pnlEur)} (${signedPct(p.pnlPct)})</dd>
       <dt>Aantal</dt><dd>${qty(p.quantity)}</dd>
-      <dt>Gem. aankoopprijs</dt><dd>${p.avgPriceEur == null ? '—' : `€ ${fmtPrice(p.avgPriceEur)}`}${p.avgPriceUsd != null ? html` <span class="muted">($ ${fmtPrice(p.avgPriceUsd)})</span>` : ''}${p.fxEstimated ? html` <span class="muted" title="Bij minstens één aankoop was de wisselkoers van die dag niet beschikbaar">(wisselkoers deels geschat)</span>` : ''}</dd>
-      <dt>Koers nu</dt><dd>${p.priceEur == null ? '—' : `€ ${fmtPrice(p.priceEur)}`}${p.priceUsd != null ? html` <span class="muted">($ ${fmtPrice(p.priceUsd)})</span>` : ''}${p.priceStale ? html` <span class="warn-text">${p.priceTs ? `verouderd (${fmtAgo(p.priceTs)})` : 'geen koers'}</span>` : ''}</dd>
+      <dt>Gem. aankoopprijs</dt><dd>${both(p.avgPriceEur, p.avgPriceUsd)}${p.fxEstimated ? html` <span class="muted" title="Bij minstens één aankoop was de wisselkoers van die dag niet beschikbaar">(wisselkoers deels geschat)</span>` : ''}</dd>
+      <dt>Koers nu</dt><dd>${both(p.priceEur, p.priceUsd)}${p.priceStale ? html` <span class="warn-text">${p.priceTs ? `verouderd (${fmtAgo(p.priceTs)})` : 'geen koers'}</span>` : ''}</dd>
       <dt>Signaal van Nova</dt><dd>${p.signal ? html`<${AdviceBadge} advice=${p.signal.advice} /> <span class="muted">${fmtAgo(p.signal.ts)}</span>` : html`<span class="muted">nog geen</span>`}</dd>
     </dl>
 
@@ -236,16 +246,21 @@ function Transactions({ list, onSaved }) {
   </section>`;
 }
 
-/** Twee tabbladen: je echte posities (#/portfolio) en het nepgeld (#/portfolio/nepgeld). */
+const TABS = [
+  { key: null, label: 'Echte posities', page: RealPortfolio },
+  { key: 'nepgeld', label: '🧪 Nepgeld', page: PaperView },
+  { key: 'dagboek', label: '📓 Dagboek', page: JournalView },
+  { key: 'calculator', label: '🧮 Calculator', page: CalculatorView },
+  { key: 'belasting', label: '🧾 Belasting', page: TaxView },
+];
+
+/** Tabbladen: #/portfolio, #/portfolio/nepgeld, … */
 export function PortfolioPage({ param }) {
-  const paper = param === 'nepgeld';
+  const tab = TABS.find((t) => t.key === param) ?? TABS[0];
   return html`
     <section class="page-head"><h1>Mijn crypto</h1></section>
-    <nav class="filters" aria-label="Soort portfolio">
-      <a class=${`chip ${paper ? '' : 'on'}`} aria-current=${paper ? null : 'page'} href="#/portfolio">Echte posities</a>
-      <a class=${`chip ${paper ? 'on' : ''}`} aria-current=${paper ? 'page' : null} href="#/portfolio/nepgeld">🧪 Nepgeld</a>
-    </nav>
-    ${paper ? html`<${PaperView} />` : html`<${RealPortfolio} />`}
+    <${Tabs} label="Onderdelen van Mijn crypto" base="#/portfolio" tabs=${TABS} active=${tab.key} />
+    <${tab.page} />
   `;
 }
 

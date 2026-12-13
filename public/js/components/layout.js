@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
-import { api, html } from '../lib.js';
+import { html } from '../lib.js';
 
 const ICONS = { dashboard: '📊', portfolio: '💼', chat: '💬', agents: '🤖', trackrecord: '🎯', geleerd: '🧠', systeem: '⚙️' };
 
@@ -8,14 +7,7 @@ export function Disclaimer() {
 }
 
 /** Balk voor de nepgeld-modus en de verlieslimiet-pauze (fase 14). */
-function Guard({ route }) {
-  const [state, setState] = useState(null);
-  useEffect(() => {
-    const load = () => api('/guard').then(setState).catch(() => {});
-    load();
-    window.addEventListener('nova:guard', load);
-    return () => window.removeEventListener('nova:guard', load);
-  }, [route]);
+function Guard({ state }) {
   if (!state) return null;
   return html`
     ${state.pause && html`<p class="guard pause" role="status">⏸️ ${state.pause.text}</p>`}
@@ -24,7 +16,7 @@ function Guard({ route }) {
   `;
 }
 
-export function Layout({ route, routes, user, onLogout, offline = false, children }) {
+export function Layout({ route, routes, user, onLogout, offline = false, guard = null, onCurrency = null, children }) {
   // Pagina's zonder eigen tab (bv. een muntdetail) horen bij een tab: die lichten we op.
   const activeKey = routes[route]?.tab ?? route;
   const tabs = Object.entries(routes).filter(([, r]) => !r.tab);
@@ -35,11 +27,15 @@ export function Layout({ route, routes, user, onLogout, offline = false, childre
         <nav class="nav-top">
           ${tabs.map(([key, r]) => html`<a href=${`#/${key}`} class=${key === activeKey ? 'active' : ''}>${r.title}</a>`)}
         </nav>
+        ${guard &&
+        html`<button class="btn btn-ghost btn-sm currency" onClick=${onCurrency} title="Bedragen in euro of dollar tonen" aria-label=${`Bedragen in ${guard.currency.chosen === 'EUR' ? 'euro' : 'dollar'}; klik om te wisselen`}>
+          ${guard.currency.chosen === 'EUR' ? '€' : '$'}
+        </button>`}
         ${user && html`<button class="btn btn-ghost btn-sm" onClick=${onLogout} title=${`Uitloggen (${user.username})`}>Uitloggen</button>`}
       </header>
       <main class="content">
         <${Disclaimer} />
-        ${!offline && html`<${Guard} route=${route} />`}
+        ${!offline && html`<${Guard} state=${guard} />`}
         ${children}
       </main>
       <nav class="nav-bottom">

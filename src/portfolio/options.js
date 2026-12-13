@@ -8,10 +8,10 @@ import { money } from '../explain/why.js';
  * @param {number|null} p.suggestedStop  niveau net onder de eerstvolgende steun (USD)
  * @param {boolean} p.hasStop  heeft de gebruiker al een stop ingesteld?
  */
-export function positionOptions({ pnlPct = null, suggestedStop = null, hasStop = false }) {
+export function positionOptions({ pnlPct = null, suggestedStop = null, hasStop = false, fmt = (v) => `${money(v)} USD` }) {
   const profit = pnlPct != null && pnlPct > 0;
   const loss = pnlPct != null && pnlPct < 0;
-  const level = suggestedStop != null ? ` Een mogelijk niveau: rond ${money(suggestedStop)} USD, net onder de eerstvolgende steun.` : '';
+  const level = suggestedStop != null ? ` Een mogelijk niveau: rond ${fmt(suggestedStop)}, net onder de eerstvolgende steun.` : '';
   return [
     {
       key: 'houden',

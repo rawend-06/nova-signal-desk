@@ -7,6 +7,8 @@ import { allowedNumbers, unknownNumbers } from '../llm/validateOutput.js';
 import { AI_PRIORITY } from '../core/aiQueue.js';
 import { dataAnswer } from './context.js';
 import { parseTransaction } from '../portfolio/parse.js';
+import { parseAlert } from '../watch/parse.js';
+import { describeAlert } from '../watch/service.js';
 import { eur, qty } from '../portfolio/service.js';
 import { money } from '../explain/why.js';
 
@@ -43,7 +45,7 @@ export function proposalText({ tx, total }) {
   ].join('\n');
 }
 
-export function createChat({ ollama, aiQueue, chatRepo, context, log, portfolio = null, limits = null, coins = [], historyLimit = 8, timeoutMs = 240_000 }) {
+export function createChat({ ollama, aiQueue, chatRepo, context, log, portfolio = null, limits = null, watch = null, scam = null, currency = null, coins = [], historyLimit = 8, timeoutMs = 240_000 }) {
   const confirming = new Set();
   // Een herstart onderbreekt een lopend antwoord.
   const interrupted = chatRepo.failPending('Onderbroken door een herstart van de server.');
@@ -52,6 +54,12 @@ export function createChat({ ollama, aiQueue, chatRepo, context, log, portfolio 
   async function answer({ message, image, history, previousCoins, assistantId }) {
     const started = Date.now();
     const found = context.build(message, { previousCoins });
+    // Scam-check (fase 11): bij een contractadres, een meme coin of een vraag naar oplichting.
+    const checks = (await scam?.forChat(message, found.coins).catch(() => [])) ?? [];
+    if (checks.length) {
+      found.data.scamcheck = checks;
+      found.used.push('scam-check');
+    }
     const userContent = `DATA (JSON):\n${JSON.stringify(found.data)}\n\nVRAAG: ${message}`;
     const messages = [
       { role: 'system', content: image ? SYSTEM_VISION : SYSTEM },
@@ -94,6 +102,25 @@ export function createChat({ ollama, aiQueue, chatRepo, context, log, portfolio 
     }
   }
 
+  /** Antwoord op een gevraagd alarm: een voorstel ter bevestiging, of waarom het niet kan. */
+  function alertProposal({ alert, error, coin }) {
+    let problem = error;
+    let ready = null;
+    if (!problem) {
+      try {
+        ready = watch.prepare(alert);
+      } catch (err) {
+        problem = err.message;
+      }
+    }
+    const symbol = alert?.coin ?? coin;
+    const meta = { source: 'watch', coins: symbol ? [symbol] : [], ...(ready ? { proposal: { alert } } : {}) };
+    const content = ready
+      ? `Dit heb ik begrepen:\nAlarm ${describeAlert(ready)}\nKlopt dit? Klik dan op "Bevestigen". Zonder bevestiging stel ik niets in.`
+      : `Ik kan dit alarm nog niet instellen. ${problem}`;
+    return { content, meta };
+  }
+
   return {
     /**
      * @param {{ message: string, image?: { base64: string, mime: string } }} p
@@ -106,6 +133,9 @@ export function createChat({ ollama, aiQueue, chatRepo, context, log, portfolio 
         throw err;
       }
       const userId = chatRepo.add({ role: 'user', content: message, meta: image ? { image: true } : null });
+      // "Stuur me een bericht als ETH onder 2200 zakt": ook met vaste regels, en pas na bevestiging.
+      const wanted = !image && watch ? parseAlert(message, coins) : null;
+      if (wanted) return { userId, assistantId: chatRepo.add({ role: 'assistant', ...alertProposal(wanted) }) };
       // "Ik heb 0,5 SOL gekocht aan 180 dollar": met vaste regels begrijpen (geen AI) en eerst laten bevestigen.
       const parsed = !image && portfolio ? parseTransaction(message, coins, portfolio.today()) : null;
       if (parsed) {
@@ -124,14 +154,19 @@ export function createChat({ ollama, aiQueue, chatRepo, context, log, portfolio 
       return { userId, assistantId };
     },
 
-    /** Slaat de voorgestelde aankoop of verkoop van een chatbericht op (één keer). */
+    /** Slaat het voorstel van een chatbericht op (aankoop, verkoop of alarm), één keer. */
     async confirm(id) {
       const msg = chatRepo.get(id);
       const fail = (text, status) => Object.assign(new Error(text), { status });
-      if (!portfolio || !msg?.meta?.proposal) throw fail('Bij dit bericht valt niets te bevestigen.', 404);
+      if (!msg?.meta?.proposal) throw fail('Bij dit bericht valt niets te bevestigen.', 404);
       if (msg.meta.confirmed || confirming.has(id)) throw fail('Dit is al opgeslagen.', 409);
       confirming.add(id);
       try {
+        if (msg.meta.proposal.alert) {
+          const alertId = watch.addAlert(msg.meta.proposal.alert, { source: 'chat' });
+          chatRepo.finish(id, { content: `${msg.content}\n\n✅ Alarm ingesteld. Je vindt het bij Dashboard → Watchlist.`, meta: { ...msg.meta, confirmed: true, alertId } });
+          return { alertId };
+        }
         const tx = await portfolio.addTransaction({ ...msg.meta.proposal, source: 'chat' });
         const inEur = tx.currency === 'EUR' ? tx.price : tx.eurPerUsd ? tx.price * tx.eurPerUsd : null;
         const note = inEur != null && tx.currency !== 'EUR' ? ` (≈ ${eur(inEur)} per stuk${tx.fxEstimated ? ', geschatte wisselkoers' : ''})` : '';

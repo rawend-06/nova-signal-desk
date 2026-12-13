@@ -1,9 +1,9 @@
 // Persoonlijke verlieslimiet (fase 14): grenzen per week en per maand, en hoe je er nu voor staat.
 import { useState } from 'preact/hooks';
-import { api, html, tone } from '../lib.js';
+import { api, html, fmtMoney, tone } from '../lib.js';
 import { parseNumber } from '../numbers.js';
 
-const eur = (v) => `€ ${Math.abs(v).toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const eur = (v) => fmtMoney(Math.abs(v));
 const nlDate = (d) => d.split('-').reverse().join('/');
 const LABEL = { week: 'Per week', month: 'Per maand' };
 const inputValue = (l) => (l ? String(l.value).replace('.', ',') : '');

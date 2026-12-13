@@ -44,7 +44,7 @@ const riskWord = (r) => (r == null ? 'onbekend' : r >= 0.7 ? 'hoog' : r >= 0.4 ?
 const ageMin = (ts) => (ts ? Math.max(0, Math.round((Date.now() - ts) / 60_000)) : null);
 
 export function createChatContext(ctx) {
-  const { config, signalsRepo, reportsRepo, marketRepo, runsRepo, candlesRepo, outcomesRepo, learningRepo, explainer, portfolio, limits } = ctx;
+  const { config, signalsRepo, reportsRepo, marketRepo, runsRepo, candlesRepo, outcomesRepo, learningRepo, explainer, portfolio, limits, currency } = ctx;
   const coins = config.coins.coins;
   const matcher = createTickerMatcher(coins);
   const lowerSymbols = new Map(coins.map((c) => [c.symbol.toLowerCase(), c.symbol]));
@@ -104,7 +104,19 @@ export function createChatContext(ctx) {
     } catch {
       /* geen technische data */
     }
-    const L = s?.levels;
+    // Prijzen in de weergavevaluta; de Waarom-uitleg is al omgerekend.
+    const view = currency?.view();
+    const euro = view?.code === 'EUR';
+    const c = (v) => (euro && v != null ? Number(view.convert(v).toPrecision(6)) : v);
+    if (euro && tech) Object.assign(tech, { ema200_1d: c(tech.ema200_1d), steun: tech.steun.map(c), weerstand: tech.weerstand.map(c) });
+    const L = s?.levels && {
+      ...s.levels,
+      entry: s.levels.entry?.map(c),
+      stop: c(s.levels.stop),
+      targets: s.levels.targets?.map(c),
+      invalidationAbove: c(s.levels.invalidationAbove),
+      invalidationBelow: c(s.levels.invalidationBelow),
+    };
     return {
       munt: symbol,
       naam: meta?.name,
@@ -127,7 +139,7 @@ export function createChatContext(ctx) {
             uitleg: report?.text?.uitleg ?? null,
           }
         : 'Nog geen signaal voor deze munt.',
-      markt: m && { prijsUsd: m.price, verandering24uPct: m.change24hPct, verandering7dPct: m.change7dPct, leeftijdMinuten: ageMin(m.ts) },
+      markt: m && { [euro ? 'prijsEur' : 'prijsUsd']: c(m.price), verandering24uPct: m.change24hPct, verandering7dPct: m.change7dPct, leeftijdMinuten: ageMin(m.ts) },
       sentiment: p ? { score: p.score, betrouwbaarheid: pctOf(p.confidence), berichten24u: p.factors?.mentions_24h ?? null } : 'te weinig berichten voor een score',
       technisch: tech ?? 'geen technische data',
       waarom: whyData(symbol, full),
@@ -259,7 +271,7 @@ export function dataAnswer({ data, focus = [], terms = [] }) {
   const lines = Object.entries(data.begrippen ?? {}).map(([label, text]) => `${label}: ${text}`);
   for (const m of data.munten ?? []) {
     const s = m.signaal;
-    const price = m.markt?.prijsUsd != null ? `, koers ${money(m.markt.prijsUsd)} USD` : '';
+    const price = m.markt?.prijsEur != null ? `, koers ${money(m.markt.prijsEur)} EUR` : m.markt?.prijsUsd != null ? `, koers ${money(m.markt.prijsUsd)} USD` : '';
     lines.push(
       typeof s === 'string'
         ? `${m.munt}: ${s}`
@@ -273,6 +285,10 @@ export function dataAnswer({ data, focus = [], terms = [] }) {
     }
   }
   if (data.pauze) lines.push(data.pauze);
+  for (const c of data.scamcheck ?? []) {
+    lines.push(`Scam-check ${c.over}${c.blockchain ? ` (${c.blockchain})` : ''}: ${c.uitslag}${c.risicoscore != null ? ` Risicoscore ${c.risicoscore}/100.` : ''}`);
+    lines.push(...(c.punten ?? []).map((p) => `  • ${p}`));
+  }
   const o = data.overzicht;
   if (o && !o.opmerking) {
     const c = o.aantalPerAdvies;

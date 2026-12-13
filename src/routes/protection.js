@@ -15,6 +15,7 @@ const TradeSchema = z
 const ResetSchema = z
   .object({ account, startEur: z.number().finite().min(50, 'Startbedrag: minstens € 50.').max(1e9).optional(), confirm: z.literal(true) })
   .strict();
+const CurrencySchema = z.object({ code: z.enum(['EUR', 'USD']) }).strict();
 const ModeSchema = z.object({ mode: z.enum(['nepgeld', 'echt']) }).strict();
 
 const limit = z
@@ -69,13 +70,20 @@ export function createLimitsRouter({ limits }) {
   return router;
 }
 
-export function createGuardRouter({ paper, limits }) {
+export function createGuardRouter({ paper, limits, currency }) {
   const router = Router();
   const state = () => {
     const pause = limits.active();
-    return { mode: paper.mode(), pause: pause && { text: pause.text, until: pause.until } };
+    const view = currency.view();
+    return { mode: paper.mode(), pause: pause && { text: pause.text, until: pause.until }, currency: { chosen: currency.chosen(), code: view.code, eurPerUsd: view.rate } };
   };
   router.get('/', (req, res) => res.json(state()));
+  router.put('/currency', (req, res) => {
+    const data = parse(CurrencySchema, req, res);
+    if (!data) return;
+    currency.set(data.code);
+    res.json(state());
+  });
   router.put('/mode', (req, res) => {
     const data = parse(ModeSchema, req, res);
     if (!data) return;

@@ -1,6 +1,6 @@
 // Overzichtstabel van alle munten met sorteren en filteren (fase 6).
 import { useMemo, useState } from 'preact/hooks';
-import { html, fmtAgo, fmtPrice, fmtPct, tone } from '../lib.js';
+import { html, fmtAgo, fmtUsd, fmtPct, priceUnit, tone } from '../lib.js';
 import { AdviceBadge, num, pct, riskWord, riskClass } from './signals.js';
 import { Term } from './term.js';
 
@@ -92,7 +92,7 @@ export function OverviewTable({ data }) {
             ${th('score', 'Score', 'Eindscore -100 … +100')}
             ${th('betrouwbaarheid', 'Betrouwbaar')}
             ${th('risico', 'Risico')}
-            ${th('prijs', 'Prijs (USD)')}
+            ${th('prijs', `Prijs (${priceUnit()})`)}
             ${th('24u', '24u')}
             ${th('sentiment', 'Sentiment', 'Sentiment uit nieuws en berichten (Pulse)')}
           </tr>
@@ -105,7 +105,7 @@ export function OverviewTable({ data }) {
               <td class=${c.score > 0 ? 'pos' : c.score < 0 ? 'neg' : ''}>${num(c.score)}</td>
               <td>${c.advice ? html`${c.confidenceLevel} <span class="muted small">${pct(c.confidence)}</span>` : '—'}</td>
               <td class=${riskClass(c.risk)}>${c.risk == null ? '—' : riskWord(c.risk)}</td>
-              <td>${fmtPrice(c.price)}</td>
+              <td>${fmtUsd(c.price)}</td>
               <td class=${tone(c.change24hPct)}>${fmtPct(c.change24hPct)}</td>
               <td><${SentimentArrow} s=${c.sentiment} /></td>
             </tr>`,

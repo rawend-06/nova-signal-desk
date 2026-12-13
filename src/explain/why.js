@@ -37,7 +37,7 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // ── Wat er nu gebeurt ──
 
-function trendNow({ analyses, market }) {
+function trendNow({ analyses, market, unit }) {
   const tf = TFS.find((t) => analyses[t]);
   const changes = [
     finite(market?.change24hPct) ? `${pctText(market.change24hPct)} in 24 uur` : null,
@@ -52,8 +52,8 @@ function trendNow({ analyses, market }) {
   let first;
   if (ref) {
     const above = a.price > ref[1];
-    first = `De koers (${money(a.price)} USD) staat ${above ? 'boven' : 'onder'} ${ref[0]} (${money(ref[1])}) op de ${TF_LABEL[tf]}grafiek, dus de ${ref[2]} trend wijst ${above ? 'omhoog' : 'omlaag'}${structure ? `; ${structure}` : ''}.`;
-  } else first = `De koers is ${money(a.price)} USD${structure ? `; ${structure}` : ''}.`;
+    first = `De koers (${money(a.price)} ${unit}) staat ${above ? 'boven' : 'onder'} ${ref[0]} (${money(ref[1])}) op de ${TF_LABEL[tf]}grafiek, dus de ${ref[2]} trend wijst ${above ? 'omhoog' : 'omlaag'}${structure ? `; ${structure}` : ''}.`;
+  } else first = `De koers is ${money(a.price)} ${unit}${structure ? `; ${structure}` : ''}.`;
   const t = a.factors.trend ?? 0;
   return { text: `${first} ${changeText}`.trim(), tone: t > 0.2 ? 'pos' : t < -0.2 ? 'neg' : 'neutral' };
 }
@@ -357,7 +357,29 @@ function staleness({ signal, market, pulse, candleTimes, now }) {
  * @param {object} p.scoring  config/scoring.yaml
  * @param {number} p.now
  */
-export function buildWhy(p) {
+/** Zet koersen en niveaus om naar de weergavevaluta. Alle verhoudingen (afstanden, ATR) blijven gelijk. */
+function inCurrency(p, convert) {
+  const c = (v) => (finite(v) ? convert(v) : v);
+  const level = (l) => ({ ...l, price: c(l.price) });
+  const analyses = Object.fromEntries(
+    Object.entries(p.analyses).map(([tf, a]) => [
+      tf,
+      a && {
+        ...a,
+        price: c(a.price),
+        indicators: { ...a.indicators, ema20: c(a.indicators.ema20), ema50: c(a.indicators.ema50), ema200: c(a.indicators.ema200), atr: c(a.indicators.atr) },
+        levels: { support: a.levels.support.map(level), resistance: a.levels.resistance.map(level) },
+      },
+    ]),
+  );
+  const L = p.signal?.levels;
+  const signal = L ? { ...p.signal, levels: { ...L, invalidationAbove: c(L.invalidationAbove), invalidationBelow: c(L.invalidationBelow) } } : p.signal;
+  return { ...p, analyses, signal };
+}
+
+export function buildWhy(input) {
+  const unit = input.currency?.code ?? 'USD';
+  const p = { ...(input.currency ? inCurrency(input, input.currency.convert) : input), unit };
   const volume = closedDayVolume(p.candles1d, p.now);
   const now = [
     { key: 'trend', title: 'Trend', ...trendNow(p) },

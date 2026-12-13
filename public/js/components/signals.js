@@ -1,11 +1,11 @@
 // Onderdelen rond signalen: adviesbadge, details van één signaal (voor/tegen, niveaus, waarom) en het rapport van Nova.
-import { html, fmtAgo } from '../lib.js';
+import { html, fmtAgo, convertUsd } from '../lib.js';
 import { Term, explainer } from './term.js';
 
 const ADVICE_CLASS = { 'KOPEN OVERWEGEN': 'badge-good', WACHTEN: 'badge-muted', VERMIJDEN: 'badge-bad' };
 export const SOURCE_LABEL = { ai: 'geschreven door Nova (AI)', template: 'automatische tekst', cache: 'hergebruikt (score nauwelijks veranderd)' };
 
-const nl = (v) => (v == null ? '—' : Number(v).toLocaleString('nl-BE', { maximumSignificantDigits: 5 }));
+const nl = (v) => (v == null ? '—' : Number(convertUsd(v)).toLocaleString('nl-BE', { maximumSignificantDigits: 5 }));
 export const num = (v) => (v == null ? '—' : `${v > 0 ? '+' : ''}${Number(v).toLocaleString('nl-BE', { maximumFractionDigits: 1 })}`);
 export const pct = (v) => (v == null ? '—' : `${Math.round(v * 100)}%`);
 export const riskWord = (r) => (r == null ? 'onbekend' : r >= 0.7 ? 'hoog' : r >= 0.4 ? 'middel' : 'laag');

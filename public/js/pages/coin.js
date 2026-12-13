@@ -1,7 +1,7 @@
 // Muntdetail (fase 6): grafiek met EMA's, steun/weerstand en signaalmarkeringen, daaronder indicatoren,
 // sentiment-feed met bronnen, bijdragen van de agents en het rapport van Nova.
 import { useEffect, useState } from 'preact/hooks';
-import { api, html, fmtAgo, fmtDateTime, fmtPrice, fmtPct, tone } from '../lib.js';
+import { api, html, fmtAgo, fmtDateTime, fmtUsd, convertUsd, priceUnit, fmtPct, tone } from '../lib.js';
 import { AdviceBadge, SignalBody, num, pct, riskWord, riskClass } from '../components/signals.js';
 import { Feedback } from '../components/feedback.js';
 import { Term } from '../components/term.js';
@@ -16,7 +16,18 @@ const TFS = [
   ['1d', '1 dag'],
 ];
 const nl = (v, d = 2) => (v == null ? '—' : Number(v).toLocaleString('nl-BE', { maximumFractionDigits: d }));
-const price = (v) => (v == null ? '—' : fmtPrice(v));
+const price = (v) => (v == null ? '—' : fmtUsd(v));
+
+/** Grafiekgegevens in de gekozen valuta. */
+function inCurrency(chart) {
+  const c = convertUsd;
+  return {
+    ...chart,
+    candles: chart.candles.map((k) => ({ ...k, open: c(k.open), high: c(k.high), low: c(k.low), close: c(k.close) })),
+    ema: Object.fromEntries(Object.entries(chart.ema ?? {}).map(([p, points]) => [p, points.map((x) => ({ ...x, value: c(x.value) }))])),
+    levels: { support: (chart.levels?.support ?? []).map(c), resistance: (chart.levels?.resistance ?? []).map(c) },
+  };
+}
 
 function ChartCard({ symbol }) {
   const [tf, setTf] = useState('1d');
@@ -28,7 +39,7 @@ function ChartCard({ symbol }) {
     setChart(null);
     setError(null);
     api(`/coins/${symbol}/chart?tf=${tf}`)
-      .then((d) => alive && setChart(d))
+      .then((d) => alive && setChart(inCurrency(d)))
       .catch((e) => alive && setError(e.message));
     return () => {
       alive = false;
@@ -185,7 +196,7 @@ export function CoinPage({ param }) {
       <div>
         <h1>${coin.symbol} <span class="muted small">${coin.name}</span> ${coin.meme ? html`<span class="badge badge-warn" title="Meme coin: hoger risico">meme</span>` : ''}</h1>
         <p class="price">
-          ${price(m?.price ?? s?.price)} <span class="muted small">USD</span>
+          ${price(m?.price ?? s?.price)} <span class="muted small">${priceUnit()}</span>
           ${m && html`<span class=${tone(m.change24hPct)}>${fmtPct(m.change24hPct)} <span class="muted small">24u</span></span> <span class=${tone(m.change7dPct)}>${fmtPct(m.change7dPct)} <span class="muted small">7d</span></span>`}
         </p>
       </div>
