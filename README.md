@@ -87,6 +87,7 @@ docker compose logs -f app
 - **Rate limiting** op mislukte pogingen per 15 minuten: 5 per adres + naam, 20 per adres, 50 per naam over alle adressen
   samen. Ook gelijktijdige pogingen tellen. Een vreemde kan jou zo niet met enkele foute pogingen buitensluiten.
 - **Tweestapsverificatie** (aanbevolen, zie hieronder).
+- **Back-up downloaden of terugzetten** vraagt opnieuw je wachtwoord (en de 2FA-code); de downloadlink werkt één keer.
 - **CSRF-token** op elke wijziging + controle van de `Origin`-header.
 - **Helmet** met strikte Content-Security-Policy (geen externe scripts), HSTS achter HTTPS.
 - Alle invoer gevalideerd met `zod`; JSON max. 100 KB (alleen ingelogd: 6 MB voor een grafiekfoto in de chat).
@@ -109,9 +110,13 @@ docker compose run --rm app node scripts/create-user.js jouwnaam --zonder-2fa
 
 Op de Systeem-pagina zie je ook welke apparaten ingelogd zijn en kun je de andere uitloggen.
 
-**Goed om te weten:** de sleutel van de tweestapsverificatie staat onversleuteld in de database, dus ook in de back-ups.
-Wie zo'n bestand in handen krijgt, kan codes maken (en ziet al je gegevens): bewaar back-ups veilig. Zet je een oudere
-back-up terug, dan gelden het wachtwoord en de tweestapsverificatie van dat moment.
+**Sleutelbestand `data/secret.key`:** de sleutel van de tweestapsverificatie staat versleuteld in de database. Om ze te
+lezen is `data/secret.key` nodig, dat de app zelf maakt en dat **niet in de back-ups zit**. Kopieer het dus niet samen met
+de back-ups. Zet je een back-up terug op een **nieuwe server** zonder dat bestand, dan werken de codes uit je app niet
+meer: log in met een herstelcode (of gebruik `--zonder-2fa`) en stel de tweestapsverificatie opnieuw in.
+
+Back-ups bevatten wel al je andere gegevens: bewaar ze veilig. Zet je een oudere back-up terug, dan gelden het wachtwoord
+en de tweestapsverificatie van dat moment.
 
 ### Ollama is NIET van buitenaf bereikbaar
 
@@ -177,7 +182,7 @@ duidelijke fout. Wil je bewust met een lege database beginnen, verplaats dan ook
 
 ### Downloaden en terugzetten
 
-**In de app:** Systeem → Back-ups → *Download* of *Terugzetten*. Bij terugzetten bewaart de app eerst de huidige gegevens als
+**In de app:** Systeem → Back-ups → *Download* of *Terugzetten* (beide vragen je wachtwoord en 2FA-code). Bij terugzetten bewaart de app eerst de huidige gegevens als
 `voor-herstel-….db` (laatste 3), herstart ze en moet je opnieuw inloggen, met het wachtwoord van het moment van de back-up.
 De automatische herstart steunt op `restart: unless-stopped`; zonder Docker start je de app zelf opnieuw.
 
@@ -212,7 +217,8 @@ Een back-up bevat al je gegevens, ook de wachtwoord-hash: bewaar hem op een toes
 - **Zonder commando's:** de knop *Download* op de Systeem-pagina.
 
 Een gedownloade back-up terugzetten op een nieuwe server: zet het bestand (met dezelfde naam) in de snapshotmap en gebruik
-het script hierboven.
+het script hierboven. Had je tweestapsverificatie aan, zet dan ook `data/secret.key` van de oude server terug in `data/`
+(of log in met een herstelcode en stel ze opnieuw in).
 
 ### Handmatig herstellen vanaf Litestream
 

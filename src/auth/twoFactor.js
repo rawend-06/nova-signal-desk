@@ -1,5 +1,5 @@
 // Tweestapsverificatie: instellen, controleren, herstelcodes en uitschakelen.
-// Ingeschakeld = users.totp_secret is gevuld.
+// Ingeschakeld = users.totp_secret is gevuld. De sleutel staat versleuteld in de database (zie secretBox.js).
 import crypto from 'node:crypto';
 import { generateSecret, matchTotp, otpauthUri } from './totp.js';
 import { sha256 } from './sessions.js';
@@ -16,8 +16,16 @@ function newRecoveryCode() {
   return `${chars.slice(0, 5)}-${chars.slice(5)}`;
 }
 
-export function createTwoFactor({ usersRepo, now = Date.now }) {
+export function createTwoFactor({ usersRepo, box, log, now = Date.now }) {
   const enabled = (user) => !!user?.totp_secret;
+  const context = (userId) => `totp:${userId}`;
+
+  function secretOf(userId, stored) {
+    const secret = box.open(stored, context(userId));
+    // Bv. een back-up teruggezet op een andere server zonder secret.key. Herstelcodes blijven werken.
+    if (secret == null) log?.error('2FA-sleutel niet te ontsleutelen: controleer data/secret.key', { userId });
+    return secret;
+  }
 
   function issueRecoveryCodes(userId) {
     const codes = Array.from({ length: RECOVERY_COUNT }, newRecoveryCode);
@@ -32,6 +40,8 @@ export function createTwoFactor({ usersRepo, now = Date.now }) {
       const u = usersRepo.findById(userId);
       return {
         enabled: enabled(u),
+        // false = secret.key ontbreekt of past niet: codes uit de app werken dan niet meer.
+        readable: !enabled(u) || box.open(u.totp_secret, context(userId)) != null,
         since: enabled(u) ? u.totp_enabled_at : null,
         recoveryCodesLeft: enabled(u) ? usersRepo.recoveryCodesLeft(userId) : 0,
       };
@@ -41,7 +51,7 @@ export function createTwoFactor({ usersRepo, now = Date.now }) {
     start(userId) {
       const user = usersRepo.findById(userId);
       const secret = generateSecret();
-      usersRepo.setPendingTotp(userId, secret, now());
+      usersRepo.setPendingTotp(userId, box.seal(secret, context(userId)), now());
       return { secret, uri: otpauthUri(secret, user.username) };
     },
 
@@ -51,9 +61,9 @@ export function createTwoFactor({ usersRepo, now = Date.now }) {
      */
     confirm(userId, code) {
       const user = usersRepo.findById(userId);
-      if (!user.totp_pending_secret || now() - user.totp_pending_at > PENDING_MS)
-        return { error: 'De instelling is verlopen. Begin opnieuw.' };
-      const step = matchTotp(user.totp_pending_secret, code, { now: now() });
+      const pending = user.totp_pending_secret && now() - user.totp_pending_at <= PENDING_MS ? secretOf(userId, user.totp_pending_secret) : null;
+      if (!pending) return { error: 'De instelling is verlopen. Begin opnieuw.' };
+      const step = matchTotp(pending, code, { now: now() });
       if (step == null) return { error: 'Die code klopt niet. Controleer de tijd van je telefoon en probeer de volgende code.' };
       usersRepo.enableTotp(userId, user.totp_pending_secret, step, now());
       return { recoveryCodes: issueRecoveryCodes(userId) };
@@ -66,12 +76,20 @@ export function createTwoFactor({ usersRepo, now = Date.now }) {
     verify(userId, code) {
       const user = usersRepo.findById(userId);
       if (!enabled(user)) return null;
-      const step = matchTotp(user.totp_secret, code, { now: now() });
+      const secret = secretOf(userId, user.totp_secret);
+      const step = secret == null ? null : matchTotp(secret, code, { now: now() });
       // Dezelfde (of een oudere) code niet nog eens aanvaarden.
       if (step != null) return usersRepo.useTotpStep(userId, step) ? 'totp' : null;
       const recovery = normalizeRecovery(code);
       if (recovery.length === 10 && usersRepo.useRecoveryCode(userId, sha256(recovery), now())) return 'recovery';
       return null;
+    },
+
+    /** Versleutelt sleutels die nog leesbaar in de database staan (van een eerdere versie of oude back-up). */
+    encryptExisting() {
+      const plain = usersRepo.totpSecrets().filter((u) => !box.isSealed(u.totp_secret));
+      for (const u of plain) usersRepo.setTotpSecret(u.id, box.seal(u.totp_secret, context(u.id)));
+      return plain.length;
     },
 
     issueRecoveryCodes,

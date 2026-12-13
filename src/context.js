@@ -30,12 +30,13 @@ import { createSources } from './sources/index.js';
 import { createSessionManager } from './auth/sessions.js';
 import { createLoginLimiter } from './auth/security.js';
 import { createTwoFactor } from './auth/twoFactor.js';
+import { createSecretBox } from './auth/secretBox.js';
 import { createAiQueue } from './core/aiQueue.js';
 import { createNova } from './core/nova.js';
 import { createScheduler } from './core/scheduler.js';
 import { createOllamaClient } from './llm/ollama.js';
 
-export function createContext({ env, config, db, agents, loadErrors = [], log, ollama, sources, telegramFetch }) {
+export function createContext({ env, config, db, agents, loadErrors = [], log, ollama, sources, telegramFetch, secretKey = null }) {
   const usersRepo = createUsersRepo(db);
   const sessionsRepo = createSessionsRepo(db);
   const loginAttemptsRepo = createLoginAttemptsRepo(db);
@@ -63,7 +64,10 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     maxAttempts: env.LOGIN_MAX_ATTEMPTS,
     windowMin: env.LOGIN_WINDOW_MIN,
   });
-  const twoFactor = createTwoFactor({ usersRepo });
+  const secretBox = createSecretBox({ keyFile: path.join(env.DATA_DIR, 'secret.key'), key: secretKey });
+  const twoFactor = createTwoFactor({ usersRepo, box: secretBox, log: log.child('2fa') });
+  // VACUUM daarna, zodat de oude leesbare waarde niet in vrije ruimte (en dus in back-ups) achterblijft.
+  if (twoFactor.encryptExisting()) db.exec('VACUUM');
   const aiQueue = createAiQueue({ timeoutMs: env.AI_TASK_TIMEOUT_MS, log: log.child('ai') });
   ollama ??= createOllamaClient({ baseUrl: env.OLLAMA_URL, model: env.OLLAMA_MODEL, visionModel: env.OLLAMA_VISION_MODEL, numCtx: env.OLLAMA_NUM_CTX });
   const reporter = createReporter({
@@ -180,6 +184,7 @@ export function createContext({ env, config, db, agents, loadErrors = [], log, o
     sessions,
     loginLimiter,
     twoFactor,
+    secretBox,
     aiQueue,
     nova,
     scheduler,

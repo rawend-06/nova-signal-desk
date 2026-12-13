@@ -2,7 +2,7 @@
 // Strategie nu:
 //   - app-shell (HTML/CSS/JS/vendor/iconen): eerst netwerk, bij geen verbinding uit de cache
 //   - /api/*: nooit cachen (privédata)
-const CACHE = 'nova-shell-v8';
+const CACHE = 'nova-shell-v9';
 const SHELL = ['/', '/css/app.css', '/js/main.js', '/manifest.webmanifest', '/icons/icon.svg'];
 
 self.addEventListener('install', (event) => {

@@ -6,6 +6,8 @@ export function createUsersRepo(db) {
     'INSERT INTO users (username, password_hash, created_at, updated_at) VALUES (?, ?, ?, ?)',
   );
   const updatePw = db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?');
+  const secrets = db.prepare('SELECT id, totp_secret FROM users WHERE totp_secret IS NOT NULL');
+  const setSecret = db.prepare('UPDATE users SET totp_secret = ? WHERE id = ?');
   const setPending = db.prepare('UPDATE users SET totp_pending_secret = ?, totp_pending_at = ? WHERE id = ?');
   const enable = db.prepare(`UPDATE users SET totp_secret = ?, totp_last_step = ?, totp_enabled_at = ?,
     totp_pending_secret = NULL, totp_pending_at = NULL, updated_at = ? WHERE id = ?`);
@@ -28,6 +30,8 @@ export function createUsersRepo(db) {
     setPassword: (id, passwordHash) => updatePw.run(passwordHash, Date.now(), id),
 
     // ── Tweestapsverificatie ──
+    totpSecrets: () => secrets.all(),
+    setTotpSecret: (id, stored) => setSecret.run(stored, id),
     setPendingTotp: (id, secret, at) => setPending.run(secret, at, id),
     enableTotp: (id, secret, step, at) => enable.run(secret, step, at, at, id),
     disableTotp: db.transaction((id) => {

@@ -91,6 +91,8 @@ function TwoFactor({ status, reload }) {
 
   return html`<div>
     <h3>Tweestapsverificatie</h3>
+    ${!status.readable &&
+    html`<p class="notice bad small">⚠️ De 2FA-sleutel is niet te lezen (<code>data/secret.key</code> ontbreekt of past niet). Codes uit je app werken niet; log in met een herstelcode, zet de verificatie uit en stel ze opnieuw in.</p>`}
     <p class="small">
       ${status.enabled
         ? html`<span class="badge badge-good">aan</span> sinds ${fmtDateTime(status.since)}. Bij het inloggen is naast je wachtwoord een code uit je authenticator-app nodig. Herstelcodes over: ${status.recoveryCodesLeft}.`

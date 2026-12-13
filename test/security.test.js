@@ -49,7 +49,7 @@ test('tweestapsverificatie: verlopen instelling, eenmalige codes en herstelcodes
   const ctx = makeContext();
   const id = ctx.usersRepo.create('rawen', await hashPassword(PASSWORD, 4));
   let t = 1_800_000_000_000;
-  const tf = createTwoFactor({ usersRepo: ctx.usersRepo, now: () => t });
+  const tf = createTwoFactor({ usersRepo: ctx.usersRepo, box: ctx.secretBox, now: () => t });
   const { secret } = tf.start(id);
   assert.equal(tf.status(id).enabled, false, 'pas actief na de eerste juiste code');
   assert.match(tf.confirm(id, '000000' === totpCode(secret, stepAt(t)) ? '111111' : '000000').error, /klopt niet/);
@@ -70,7 +70,7 @@ test('tweestapsverificatie: verlopen instelling, eenmalige codes en herstelcodes
   const stored = ctx.db.prepare('SELECT code_hash FROM recovery_codes').pluck().all();
   assert.ok(stored.every((h) => /^[0-9a-f]{64}$/.test(h)), 'enkel hashes in de database');
   tf.disable(id);
-  assert.deepEqual(tf.status(id), { enabled: false, since: null, recoveryCodesLeft: 0 });
+  assert.deepEqual(tf.status(id), { enabled: false, readable: true, since: null, recoveryCodesLeft: 0 });
 });
 
 // ── Webserver ──
@@ -261,6 +261,103 @@ test('noodgeval: het script zet 2FA uit zonder het wachtwoord te wijzigen', asyn
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+// ── Versleutelde 2FA-sleutel en herbevestiging voor back-ups ──
+
+test('secretBox: versleuteld, gebonden aan de plek, sleutelbestand wordt pas bij gebruik gemaakt', async () => {
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { createSecretBox } = await import('../src/auth/secretBox.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nova-key-'));
+  const keyFile = path.join(dir, 'secret.key');
+  const box = createSecretBox({ keyFile });
+  assert.equal(box.open('v1:AAAA', 'totp:1'), null);
+  assert.equal(fs.existsSync(keyFile), false, 'lezen maakt geen nieuwe sleutel');
+  const sealed = box.seal('GEHEIMESLEUTEL', 'totp:1');
+  assert.match(sealed, /^v1:/);
+  assert.ok(!sealed.includes('GEHEIM'));
+  assert.notEqual(box.seal('GEHEIMESLEUTEL', 'totp:1'), sealed, 'elke keer een andere IV');
+  assert.equal(Buffer.from(fs.readFileSync(keyFile, 'utf8'), 'base64').length, 32);
+  assert.equal(createSecretBox({ keyFile }).open(sealed, 'totp:1'), 'GEHEIMESLEUTEL', 'na een herstart leesbaar');
+  assert.equal(box.open(sealed, 'totp:2'), null, 'niet te verplaatsen naar een andere gebruiker');
+  assert.equal(box.open(`${sealed.slice(0, -4)}AAA=`, 'totp:1'), null, 'aangepast = geweigerd');
+  assert.equal(createSecretBox({ keyFile, key: Buffer.alloc(32, 9) }).open(sealed, 'totp:1'), null);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('2FA-sleutel staat versleuteld; zonder sleutelbestand werken enkel de herstelcodes', async () => {
+  const { createSecretBox } = await import('../src/auth/secretBox.js');
+  const ctx = makeContext();
+  const id = ctx.usersRepo.create('rawen', await hashPassword(PASSWORD, 4));
+  const { secret } = ctx.twoFactor.start(id);
+  const pending = ctx.usersRepo.findById(id).totp_pending_secret;
+  assert.ok(pending.startsWith('v1:') && !pending.includes(secret));
+  const { recoveryCodes } = ctx.twoFactor.confirm(id, totpCode(secret, stepAt(Date.now())));
+  const stored = ctx.usersRepo.findById(id).totp_secret;
+  assert.ok(stored.startsWith('v1:') && !stored.includes(secret));
+  assert.equal(ctx.twoFactor.status(id).readable, true);
+
+  // Zelfde database, andere sleutel (bv. back-up teruggezet op een nieuwe server).
+  const lost = createTwoFactor({ usersRepo: ctx.usersRepo, box: createSecretBox({ keyFile: 'n.v.t.', key: Buffer.alloc(32, 1) }) });
+  assert.equal(lost.status(id).readable, false);
+  assert.equal(lost.status(id).enabled, true, 'niet stilzwijgend uitgeschakeld');
+  assert.equal(lost.verify(id, totpCode(secret, stepAt(Date.now()) + 1)), null);
+  assert.equal(lost.verify(id, recoveryCodes[0]), 'recovery');
+});
+
+test('een leesbare sleutel van eerder wordt bij de start versleuteld en verdwijnt uit het databasebestand', async () => {
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { openDatabase, migrate } = await import('../src/db/index.js');
+  const { createContext } = await import('../src/context.js');
+  const { loadConfigFiles } = await import('../src/config/files.js');
+  const { silentLogger } = await import('../src/core/logger.js');
+  const { testEnv } = await import('./helpers.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nova-plain-'));
+  const file = path.join(dir, 'nova.db');
+  const secret = generateSecret();
+  const db = openDatabase(file);
+  migrate(db);
+  const id = Number(db.prepare("INSERT INTO users (username, password_hash, created_at, updated_at) VALUES ('rawen', 'x', 0, 0)").run().lastInsertRowid);
+  db.prepare('UPDATE users SET totp_secret = ? WHERE id = ?').run(secret, id);
+  const ctx = createContext({ env: testEnv({ DATA_DIR: dir }), config: loadConfigFiles(), db, agents: [], log: silentLogger });
+  assert.ok(ctx.usersRepo.findById(id).totp_secret.startsWith('v1:'));
+  assert.equal(ctx.twoFactor.verify(id, totpCode(secret, stepAt(Date.now()))), 'totp');
+  db.pragma('wal_checkpoint(TRUNCATE)');
+  db.close();
+  assert.ok(fs.existsSync(path.join(dir, 'secret.key')));
+  assert.equal(fs.readFileSync(file).includes(secret), false, 'ook niet in vrije ruimte van het bestand');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('back-up downloaden en terugzetten vraagt met 2FA ook de code', async () => {
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nova-bk-'));
+  const a = await start({ DATA_DIR: dir, BACKUP_DIR: path.join(dir, 'backups') });
+  const s = await a.login();
+  const id = a.ctx.usersRepo.findByUsername('rawen').id;
+  const { secret } = a.ctx.twoFactor.start(id);
+  const { recoveryCodes } = a.ctx.twoFactor.confirm(id, totpCode(secret, stepAt(Date.now())));
+  const made = await (await a.call('POST', '/api/backups', { session: s, body: {} })).json();
+  assert.equal((await (await a.call('GET', '/api/backups', { session: s })).json()).needsCode, true);
+  const file = fs.readFileSync(path.join(dir, 'backups', made.name));
+  assert.equal(file.includes(secret), false, 'de sleutel staat niet leesbaar in de back-up');
+  const ask = (action, body) => a.call('POST', `/api/backups/${made.name}/${action}`, { session: s, body });
+  const noCode = await ask('download', { password: PASSWORD });
+  assert.equal(noCode.status, 400);
+  assert.match((await noCode.json()).error, /code/);
+  assert.equal((await ask('download', { password: PASSWORD, code: '000000' })).status, 400);
+  assert.equal((await ask('download', { password: 'fout', code: recoveryCodes[0] })).status, 400);
+  assert.equal(a.ctx.twoFactor.status(id).recoveryCodesLeft, 10, 'fout wachtwoord verbruikt geen code');
+  assert.equal((await ask('restore', { confirm: made.name, password: PASSWORD })).status, 400);
+  const next = totpCode(secret, stepAt(Date.now()) + 1);
+  assert.equal((await ask('download', { password: PASSWORD, code: next })).status, 200);
+  assert.equal((await ask('download', { password: PASSWORD, code: next })).status, 400, 'code niet twee keer');
+  for (let i = 0; i < 8; i++) await ask('download', { password: 'fout', code: '000000' });
+  assert.equal((await ask('download', { password: PASSWORD, code: recoveryCodes[1] })).status, 429, 'ook hier begrensd');
+  a.server.close();
+});
+
 // ── Vaste eisen uit de opdracht ──
 
 test('docker-compose: Ollama zonder poorten, app enkel op 127.0.0.1 zonder extra rechten', () => {
@@ -277,7 +374,7 @@ test('docker-compose: Ollama zonder poorten, app enkel op 127.0.0.1 zonder extra
 
 test('geheimen en gegevens staan niet in git', () => {
   const ignore = fs.readFileSync('.gitignore', 'utf8').split(/\r?\n/);
-  for (const line of ['.env', '.env.*', 'data/', 'backups/', '*.db']) assert.ok(ignore.includes(line), line);
+  for (const line of ['.env', '.env.*', 'data/', 'backups/', '*.db', 'secret.key']) assert.ok(ignore.includes(line), line);
   // In het voorbeeldbestand zijn alle sleutels en wachtwoorden leeg.
   for (const line of fs.readFileSync('.env.example', 'utf8').split(/\r?\n/)) {
     const m = line.match(/^(\w*(?:TOKEN|SECRET|PASSWORD|API_KEY|CLIENT_ID)\w*)=(.*)$/);

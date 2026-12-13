@@ -346,7 +346,7 @@ test('scripts/restore.js: toont de back-ups en zet de nieuwste klaar', async (t)
 
 // ── API ──
 
-test('/api/backups: login en CSRF vereist; maken, downloaden en terugzetten (met bevestiging en herstart)', async (t) => {
+test('/api/backups: login, CSRF en wachtwoord vereist; maken, downloaden en terugzetten (met herstart)', async (t) => {
   const s = sandbox(t);
   const ctx = makeContext({ env: { DATA_DIR: s.root } });
   ctx.usersRepo.create('tester', await hashPassword('een-heel-lang-testwachtwoord', 4));
@@ -358,7 +358,7 @@ test('/api/backups: login en CSRF vereist; maken, downloaden en terugzetten (met
   const base = `http://127.0.0.1:${server.address().port}/api`;
 
   assert.equal((await fetch(`${base}/backups`)).status, 401);
-  assert.equal((await fetch(`${base}/backups/nova-2026-01-01_040000.db/download`)).status, 401);
+  assert.equal((await fetch(`${base}/backups/download/verzonnen`)).status, 401);
 
   const login = await fetch(`${base}/auth/login`, {
     method: 'POST',
@@ -379,17 +379,35 @@ test('/api/backups: login en CSRF vereist; maken, downloaden en terugzetten (met
   assert.equal(list.files[0].retention, 'dagelijks');
   assert.equal(list.canRestart, true);
 
-  const dl = await get(`/backups/${made.name}/download`);
+  const password = 'een-heel-lang-testwachtwoord';
+  assert.equal((await get(`/backups/${made.name}/download`)).status, 404, 'geen rechtstreekse download meer');
+  assert.equal((await post(`/backups/${made.name}/download`, {})).status, 400, 'wachtwoord verplicht');
+  const wrong = await post(`/backups/${made.name}/download`, { password: 'fout' });
+  assert.equal(wrong.status, 400, 'geen 401: je blijft ingelogd');
+  assert.equal((await post('/backups/..%2Fnova.db/download', { password })).status, 404);
+  const { url } = await (await post(`/backups/${made.name}/download`, { password })).json();
+  const link = url.replace('/api', '');
+  const otherLogin = await fetch(`${base}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'tester', password }),
+  });
+  const otherCookie = otherLogin.headers.get('set-cookie').split(';')[0];
+  assert.equal((await fetch(`${base}${link}`, { headers: { cookie: otherCookie } })).status, 403, 'link hoort bij één sessie');
+  const dl = await get(link);
   assert.equal(dl.status, 200);
   assert.match(dl.headers.get('content-disposition'), new RegExp(`^attachment; filename="?${made.name}"?$`));
   assert.equal(dl.headers.get('cache-control'), 'no-store');
   assert.equal(Buffer.from(await dl.arrayBuffer()).subarray(0, 15).toString(), 'SQLite format 3');
-  assert.equal((await get('/backups/..%2Fnova.db/download')).status, 404);
+  assert.equal((await get(link)).status, 403, 'een link werkt maar één keer');
 
   assert.equal((await post(`/backups/${made.name}/restore`, {})).status, 400, 'zonder bevestiging gebeurt er niets');
-  assert.equal((await post('/backups/nova-2000-01-01_000000.db/restore', { confirm: 'nova-2000-01-01_000000.db' })).status, 404);
+  assert.equal((await post(`/backups/${made.name}/restore`, { confirm: made.name })).status, 400, 'zonder wachtwoord ook niet');
+  assert.equal((await post(`/backups/${made.name}/restore`, { confirm: made.name, password: 'fout' })).status, 400);
+  assert.equal((await post('/backups/nova-2000-01-01_000000.db/restore', { confirm: 'nova-2000-01-01_000000.db', password })).status, 404);
   assert.equal(restarts, 0);
-  const ok = await (await post(`/backups/${made.name}/restore`, { confirm: made.name })).json();
+  assert.equal(pendingRestore(path.join(s.root, 'nova.db')), null);
+  const ok = await (await post(`/backups/${made.name}/restore`, { confirm: made.name, password })).json();
   assert.deepEqual(ok, { ok: true, restarting: true });
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(restarts, 1);

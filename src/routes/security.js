@@ -3,10 +3,8 @@
 // sessie alleen (bv. een onbeheerde telefoon) niet volstaat.
 import { Router } from 'express';
 import { z } from 'zod';
-import { verifyPassword } from '../auth/password.js';
+import { createReauth, passwordField as password, codeField as code } from '../auth/reauth.js';
 
-const password = z.string().min(1, 'Vul je wachtwoord in.').max(200);
-const code = z.string().trim().min(1, 'Vul de code in.').max(32);
 const StartSchema = z.object({ password }).strict();
 const ConfirmSchema = z.object({ code }).strict();
 const ReauthSchema = z.object({ password, code }).strict();
@@ -20,27 +18,7 @@ export function createSecurityRouter({ usersRepo, sessionsRepo, twoFactor, login
     return r.success ? r.data : null;
   };
 
-  /**
-   * Controleert wachtwoord (en eventueel een tweede code) opnieuw, met dezelfde limiet als bij het inloggen.
-   * Foutcode 400/429 en bewust geen 401: dat zou de app als "uitgelogd" opvatten.
-   */
-  async function reauth(req, res, data) {
-    const attempt = loginLimiter.reserve(req.ip, req.user.username);
-    if (attempt.blocked) {
-      res.set('Retry-After', String(attempt.retryAfterSec));
-      res.status(429).json({ error: `Te veel mislukte pogingen. Probeer opnieuw over ${Math.ceil(attempt.retryAfterSec / 60)} min.` });
-      return false;
-    }
-    const user = usersRepo.findById(req.user.id);
-    const ok = (await verifyPassword(data.password, user.password_hash)) && (data.code === undefined || twoFactor.verify(user.id, data.code) !== null);
-    if (!ok) {
-      log.warn('Herbevestiging mislukt', { ip: req.ip, username: user.username });
-      res.status(400).json({ error: data.code === undefined ? 'Dat wachtwoord klopt niet.' : 'Wachtwoord of code klopt niet.' });
-      return false;
-    }
-    attempt.succeed();
-    return true;
-  }
+  const reauth = createReauth({ usersRepo, twoFactor, loginLimiter, log });
 
   router.get('/', (req, res) => {
     res.json({

@@ -3,9 +3,9 @@
 > Lees dit bestand eerst bij elke nieuwe sessie. Volledige opdracht: `NOVA_PROMPT_NIEUW.md`.
 
 ## Status
-- **Fase 0 t/m 10 en fase B (back-ups) zijn klaar**, plus de hartslag-bewaking uit fase 14 (punt 3) (2026-11-30). De sectie "Beveiliging" is afgewerkt (2026-11-30). Volgende: fase 11 (wacht op go). Committen pas als de gebruiker het zegt.
+- **Fase 0 t/m 10 en fase B (back-ups) zijn klaar**, plus de hartslag-bewaking uit fase 14 (punt 3) (2026-11-30). De sectie "Beveiliging" is afgewerkt (2026-11-30); de twee open punten (back-up zonder herbevestiging, onversleutelde 2FA-sleutel) zijn gedicht (2026-12-13). Volgende: fase 11 (wacht op go). Committen pas als de gebruiker het zegt.
 - **Deploy (2026-11-30):** de app is van de server gehaald en komt er pas weer op als alles klaar is. Controles op de server (Docker, Litestream, Ollama, Telegram) wachten dus tot dan; bij die nieuwe installatie de README volgen (incl. rechten op de snapshotmap).
-- Tests: `npm test` → 297/297 groen (o.a. beveiliging/2FA, Mijn crypto, Waarom-uitleg, zelflerend systeem, back-ups, retentie, herstel, Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`, uitkomsten, trefkans vs. toeval, checker, backtest, overzicht, muntdetail + grafiekdata, agent-paneel, chat, Telegram, meldingen, bewaking).
+- Tests: `npm test` → 301/301 groen (o.a. beveiliging/2FA, Mijn crypto, Waarom-uitleg, zelflerend systeem, back-ups, retentie, herstel, Sentinel, signaal-engine, niveaus, cijfercontrole, rapport, `/api/signals`, uitkomsten, trefkans vs. toeval, checker, backtest, overzicht, muntdetail + grafiekdata, agent-paneel, chat, Telegram, meldingen, bewaking).
 
 ## Afgerond
 - [x] Voorstel structuur, database-schema en faseplan (akkoord gekregen).
@@ -26,6 +26,7 @@
   - **Gevonden en hersteld:** (1) de loginlimiet was te omzeilen met gelijktijdige pogingen (60 van 60 wachtwoorden getest bij limiet 5), doordat pas ná de bcrypt-controle geteld werd → poging wordt nu eerst gereserveerd (`loginLimiter.reserve`); (2) 5 foute pogingen van eender wie sloten de gebruikersnaam voor iedereen → nu 5 per adres+naam, 20 per adres, 50 per naam; een geslaagde login wist alleen de teller van dat adres; (3) sessies hadden geen maximale levensduur → `SESSION_MAX_DAYS` (30); (4) een willekeurige cookie volstond om 6 MB te laten inlezen op `/api/chat` → nu enkel met geldige sessie; (5) wachtwoorden > 72 bytes worden geweigerd bij aanmaken (bcrypt negeert de rest); (6) bij een onbekende naam wordt die niet meer gelogd
   - **Tweestapsverificatie** (was "optioneel", nu gebouwd): TOTP zelf geschreven (`auth/totp.js`, getest met de RFC 6238-voorbeelden), migratie `011_security.sql`, codes eenmalig, ±30 s speling, 10 herstelcodes (enkel hash), instellen/uitzetten/nieuwe codes vragen opnieuw het wachtwoord (zelfde limiet; foutcode 400/429 zodat de app niet "uitlogt"), inschakelen/uitzetten logt andere sessies uit. Login in twee stappen (`totpRequired`, alleen na een juist wachtwoord). Noodgeval: `create-user.js <naam> --zonder-2fa`
   - **UI:** kaart "Beveiliging" op de Systeem-pagina (2FA + ingelogde apparaten, andere uitloggen), codeveld op de loginpagina. API `/api/security`. Service worker-cache → `nova-shell-v8`
+  - **Aanvulling 2026-12-13:** back-up downloaden en terugzetten vragen wachtwoord + 2FA-code (`auth/reauth.js`, gedeeld met `/api/security`; download = `POST /:name/download` → eenmalige link van 60 s, gebonden aan de sessie). 2FA-sleutel versleuteld met AES-256-GCM (`auth/secretBox.js`), sleutel in `data/secret.key` (niet in back-ups); leesbare sleutels worden bij de start versleuteld (+ `VACUUM`). Ontbreekt de sleutel, dan werken enkel herstelcodes en zegt de Systeem-pagina waarom. Service worker-cache → `nova-shell-v9`
   - **Docker:** app met `cap_drop: [ALL]` en `pids_limit`; `docker compose config` geldig
   - **Opdracht-eisen nagekeken:** login, Ollama zonder poort, app enkel op 127.0.0.1, `.env`/database/back-ups niet in git (geen echte sleutels in de git-geschiedenis; alleen nep-testtokens), helmet, validatie, CSRF, `npm audit` (0 kwetsbaarheden). Tests bewaken nu ook compose en `.gitignore`/`.env.example`
   - In de browser getest met wegwerpdata: instellen, herstelcodes, inloggen met herstelcode, 375 px
@@ -199,9 +200,9 @@
 
 - **Beveiliging — wat niet geverifieerd is en wat openblijft:**
   - Niet met een echte authenticator-app getest (wel met de RFC-voorbeelden); `cap_drop` niet in een draaiende container getest (eerste start op de server controleren)
-  - 2FA-sleutel staat onversleuteld in de database en back-ups (versleutelen met een sleutel uit `.env` kan later)
+  - `data/secret.key` beschermt tegen een gelekte back-up, niet tegen iemand die de hele datamap of de server in handen heeft. Bij verhuizen apart meenemen (of 2FA opnieuw instellen)
   - Geen QR-code (zou een extra dependency vragen): link `otpauth://` of sleutel overtypen
-  - Een back-up downloaden of terugzetten vraagt alleen een geldige sessie, niet opnieuw wachtwoord/code
+  - De downloadknop zelf is niet in de browser uitgevoerd (er is niets opgeslagen op de dev-pc); de link en de inhoud zijn wel gecontroleerd
   - Terugzetten van een oudere back-up zet ook wachtwoord en 2FA terug
   - Een gespreide aanval (≥ 10 adressen) kan de gebruikersnaam 15 min blokkeren
   - Geen melding bij een nieuwe login; wachtwoord wijzigen enkel via het script
